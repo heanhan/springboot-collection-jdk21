@@ -14,7 +14,7 @@
 | 组件 | 版本 | 说明 |
 | --- | --- | --- |
 | JDK | 21 | Oracle OpenJDK 21 |
-| Spring Boot | **3.3.5** | 本模块覆盖父工程默认的 3.2.0 |
+| Spring Boot | **3.5.16** | 与父工程 `boot-version` 一致（本模块 pom 自带 dependencyManagement 导入同版 BOM） |
 | rocketmq-spring-boot-starter | **2.3.1** | Spring Boot 3 是 jakarta 命名空间，**必须使用 2.3.x**；2.2.x 面向 Boot 2（javax），不能用 |
 | rocketmq-client（starter 传递） | 5.3.0 | remoting 协议，**向下兼容 RocketMQ 4.9.x broker** |
 | RocketMQ broker（服务端） | 4.9.6 | 实际部署的消息服务器 |
@@ -37,6 +37,7 @@
    ```
    否则首次发送会报 `Topic not exist`。生产环境建议关闭自动创建、手动建 Topic。
 3. **启动 RocketMQ Dashboard**（可选）：`http://172.16.75.106:8080`，并在其配置中指向同一 NameServer。
+4. **备用实例（开发虚拟机 `172.16.75.105`）**：NameServer `172.16.75.105:9876`、Dashboard `http://172.16.75.105:8180/`，已装但**默认停止**（服务器内存有限），用前在服务器执行 `systemctl start rocketmq-nameserver rocketmq-broker rocketmq-dashboard`，用完 `systemctl stop` 释放内存；切换时把两个模块 `application.yml` 的 `name-server` 改为 `172.16.75.105:9876`（该 broker 已配 `autoCreateTopicEnable=true` 与 `brokerIP1=172.16.75.105`）。
 
 ---
 
@@ -44,57 +45,66 @@
 
 ```bash
 springboot-rocketmq/
-├── pom.xml                                     # Boot 3.3.5 + rocketmq-starter 2.3.1
-└── src/main/
-    ├── java/org/example/rocketmq/
-    │   ├── RocketMqApplication.java            # 启动类（含访问入口提示）
-    │   ├── common/
-    │   │   ├── RocketMqConstant.java           # 统一常量：Topic / Group / Tag
-    │   │   └── OrderMessage.java               # 统一消息体（订单示例）
-    │   ├── producer/
-    │   │   └── ProducerController.java         # 8+2 个发送场景，每个独立 HTTP 接口（发送前落库、成功异步回写、失败入重试表）
-    │   ├── controller/
-    │   │   ├── ReliableController.java         # 可靠消息演示接口（发送/重复/失败/查询/手动重试）
-    │   │   └── MessageRecordController.java    # ★ 生产记录 + 统一重试表查询接口
-    │   ├── transaction/
-    │   │   └── OrderTransactionListener.java   # 事务消息：本地事务执行 + 状态回查
-    │   ├── concurrent/
-    │   │   └── AsyncRecordExecutor.java        # ★ JUC 异步落库线程池（成功状态回写异步化）
-    │   ├── entity/
-    │   │   ├── MqProduceRecord.java            # ★ 生产端消息表（仅生产状态）
-    │   │   ├── MqConsumeRecord.java            # 消费端消息表（幂等/消费状态，按组唯一）
-    │   │   └── MqMessageRetry.java             # ★ 统一重试表（retry_type 区分生产/消费失败 + 原始报文）
-    │   ├── enums/
-    │   │   ├── ProduceStatus.java              # 生产状态：PENDING/SUCCESS/FAILED
-    │   │   ├── ConsumeStatus.java              # 消费状态：CONSUMING/SUCCESS/FAILED/DEAD
-    │   │   ├── RetryType.java                  # ★ 重试类型：PRODUCE/CONSUME
-    │   │   └── RetryStatus.java                # ★ 重试状态：PENDING/RETRYING/SUCCESS/DEAD
-    │   ├── repository/
-    │   │   ├── MqProduceRecordRepository.java  # 生产消息表 JPA 仓储
-    │   │   ├── MqConsumeRecordRepository.java  # 消费消息表 JPA 仓储
-    │   │   └── MqMessageRetryRepository.java   # ★ 统一重试表 JPA 仓储（含乐观抢占 compareAndSetStatus）
-    │   ├── reliability/                        # ★ 消息可靠性框架（三表分离 + 统一重试）
-    │   │   ├── MessageCallback.java            # 业务回调接口
-    │   │   ├── ReliableMessageHandler.java     # 重放处理器接口（按 topic 反查）
-    │   │   ├── ReliableMessageHandlerRegistry.java # 处理器注册中心
-    │   │   ├── MessageRecordService.java       # ★ 生产端：发送前落库 + 成功异步回写 + 失败同步入重试表
-    │   │   ├── MessageReliabilityService.java  # ★ 消费端：接收落库 + 幂等 + 成功异步回写 + 失败同步入重试表
-    │   │   ├── MessageRetryService.java        # ★ 统一重试：落重试表 + 生产重发 + 消费重放
-    │   │   └── MessageRetryScheduler.java      # ★ 定时扫描 mq_message_retry（乐观抢占）并重试
-    │   └── consumer/
-    │       ├── BasicConcurrentConsumer.java    # ① 并发消费（Push + 集群）
-    │       ├── OrderlyConsumer.java            # ② 顺序消费（ORDERLY）
-    │       ├── BroadcastConsumer.java          # ③ 广播消费（BROADCASTING）
-    │       ├── TagFilterConsumer.java          # ④ Tag 过滤消费
-    │       ├── RetryConsumer.java              # ⑤ 失败重试 + 异常处理（broker 重试）
-    │       ├── DelayConsumer.java              # ⑥ 延迟消息消费
-    │       ├── BatchConsumer.java              # ⑦ 批量消息消费
-    │       ├── TransactionConsumer.java        # ⑧ 事务消息消费
-    │       ├── LifecycleManualAckConsumer.java # ⑨ 生命周期定制 / 位点(ack)控制
-    │       └── ReliableOrderConsumer.java      # ⑩ 可靠消费（本地消息表+幂等+DB重试）
-    └── resources/
-        └── application.yml                     # 完整配置（含 datasource / jpa / reliability）
+├── pom.xml                                     # 聚合父：Boot 3.5.16 + rocketmq-starter 2.3.1，公共依赖统一声明
+│
+├── rocketmq-product/                           # ★ 生产者服务（端口 11001）
+│   └── src/main/
+│       ├── java/org/example/rocketmq/
+│       │   ├── ProductApplication.java         # 启动类（启动后打印导航页地址）
+│       │   ├── producer/
+│       │   │   └── ProducerController.java     # 10 个发送场景，每个独立 HTTP 接口 + /producer/index 导航页（发送前落库、成功异步回写、失败入重试表）
+│       │   ├── controller/
+│       │   │   ├── ReliableController.java         # 可靠消息演示接口（发送/重复/失败/查询/手动重试）
+│       │   │   └── MessageRecordController.java    # ★ 生产记录 + 统一重试表查询接口
+│       │   ├── transaction/
+│       │   │   └── OrderTransactionListener.java   # 事务消息：本地事务执行 + 状态回查
+│       │   ├── concurrent/
+│       │   │   └── AsyncRecordExecutor.java        # ★ JUC 异步落库线程池（成功状态回写异步化）
+│       │   ├── entity/
+│       │   │   ├── MqProduceRecord.java            # ★ 生产端消息表（仅生产状态）
+│       │   │   ├── MqConsumeRecord.java            # 消费端消息表（幂等/消费状态，按组唯一）
+│       │   │   └── MqMessageRetry.java             # ★ 统一重试表（retry_type 区分生产/消费失败 + 原始报文）
+│       │   ├── enums/
+│       │   │   ├── ProduceStatus.java              # 生产状态：PENDING/SUCCESS/FAILED
+│       │   │   ├── ConsumeStatus.java              # 消费状态：CONSUMING/SUCCESS/FAILED/DEAD
+│       │   │   ├── RetryType.java                  # ★ 重试类型：PRODUCE/CONSUME
+│       │   │   └── RetryStatus.java                # ★ 重试状态：PENDING/RETRYING/SUCCESS/DEAD
+│       │   ├── repository/
+│       │   │   ├── MqProduceRecordRepository.java  # 生产消息表 JPA 仓储
+│       │   │   ├── MqConsumeRecordRepository.java  # 消费消息表 JPA 仓储
+│       │   │   └── MqMessageRetryRepository.java   # ★ 统一重试表 JPA 仓储（含乐观抢占 compareAndSetStatus）
+│       │   ├── reliability/                        # ★ 消息可靠性框架（三表分离 + 统一重试，两模块各持一份同构代码）
+│       │   │   ├── MessageCallback.java            # 业务回调接口
+│       │   │   ├── ReliableMessageHandler.java     # 重放处理器接口（按 topic 反查）
+│       │   │   ├── ReliableMessageHandlerRegistry.java # 处理器注册中心
+│       │   │   ├── MessageRecordService.java       # ★ 生产端：发送前落库 + 成功异步回写 + 失败同步入重试表
+│       │   │   ├── MessageReliabilityService.java  # ★ 消费端：接收落库 + 幂等 + 成功异步回写 + 失败同步入重试表
+│       │   │   ├── MessageRetryService.java        # ★ 统一重试：落重试表 + 生产重发 + 消费重放
+│       │   │   └── MessageRetryScheduler.java      # ★ 定时扫描 mq_message_retry（乐观抢占）并重试（@Scheduled 默认注释）
+│       │   └── common/                            # RocketMqConstant（Topic/Group/Tag 常量）/ OrderMessage（消息体）
+│       └── resources/application.yml              # 11001 + /rocketmq-demo + datasource + reliability + rocketmq
+│
+└── rocketmq-consume/                           # ★ 消费者服务（端口 11002，不对外暴露业务接口）
+    └── src/main/
+        ├── java/org/example/rocketmq/
+        │   ├── ConsumeApplication.java
+        │   ├── consumer/
+        │   │   ├── BasicConcurrentConsumer.java    # ① 并发消费（Push + 集群）
+        │   │   ├── OrderlyConsumer.java            # ② 顺序消费（ORDERLY）
+        │   │   ├── BroadcastConsumer.java          # ③ 广播消费（BROADCASTING）
+        │   │   ├── TagFilterConsumer.java          # ④ Tag 过滤消费
+        │   │   ├── RetryConsumer.java              # ⑤ 失败重试 + 异常处理（broker 重试）
+        │   │   ├── DelayConsumer.java              # ⑥ 延迟消息消费
+        │   │   ├── BatchConsumer.java              # ⑦ 批量消息消费
+        │   │   ├── TransactionConsumer.java        # ⑧ 事务消息消费
+        │   │   ├── LifecycleManualAckConsumer.java # ⑨ 生命周期定制 / 位点(ack)控制
+        │   │   └── ReliableOrderConsumer.java      # ⑩ 可靠消费（本地消息表+幂等+DB重试）
+        │   ├── reliability/ entity/ enums/ repository/ concurrent/  # 与 product 同构的可靠性框架（消费重放用）
+        │   └── common/                            # RocketMqConstant / OrderMessage（与 product 保持一致）
+        └── resources/application.yml              # 11002 + 同一 MySQL 库 + rocketmq（含 producer group 供重放路径使用）
 ```
+
+> **为什么拆成两个模块？** 生产与消费分属两个独立进程，才能真实演示「发送方与消费方各自落库」「多实例同组竞争」「广播多实例全量消费」等场景；两模块共用同一 MySQL 库 `springboot-rocketmq`，三张消息表通过 `(bizKey, topic)` 关联。
 
 ---
 
@@ -116,7 +126,7 @@ rocketmq:
     max-message-size: 4194304      # 单条消息最大 4MB
 ```
 
-> **说明**：消费者的 Topic、消费组、消费模式（集群/广播）、Tag 过滤等，均在各自 `@RocketMQMessageListener` 注解中声明，**不在 yml 里全局配置**，以保证每个消费者示例互相独立、可单独运行。
+> **说明**：以上为 `rocketmq-product` 的配置；`rocketmq-consume` 的 `application.yml` 同样配置 `name-server` 与同一 MySQL 库（端口 11002，另配一个 producer group 供「消费重放」路径使用）。消费者的 Topic、消费组、消费模式（集群/广播）、Tag 过滤等，均在各自 `@RocketMQMessageListener` 注解中声明，**不在 yml 里全局配置**，以保证每个消费者示例互相独立、可单独运行。
 
 ### 数据源与可靠消息配置（本地消息表）
 
@@ -163,37 +173,47 @@ reliability:
 
 ## 五、快速开始
 
-### 方式一：IDE 启动
-直接运行 `RocketMqApplication` 的 `main` 方法。
+需**同时启动两个模块**（先启 `rocketmq-consume` 再启 `rocketmq-product`，这样发送时立刻能看到消费日志）。
 
-### 方式二：命令行启动
+### 方式一：IDE 启动
+
+分别运行 `rocketmq-product` 的 `ProductApplication` 与 `rocketmq-consume` 的 `ConsumeApplication` 的 `main` 方法。
+
+### 方式二：命令行启动（两个终端）
+
 ```bash
-cd springboot-rocketmq
-mvn spring-boot:run
+# 终端 1：消费者（11002）
+cd springboot-rocketmq && mvn -pl rocketmq-consume spring-boot:run
+# 终端 2：生产者（11001）
+cd springboot-rocketmq && mvn -pl rocketmq-product spring-boot:run
 ```
 
 ### 方式三：打包后运行
+
 ```bash
 mvn -pl springboot-rocketmq -am clean package -DskipTests
-java -jar springboot-rocketmq/target/springboot-rocketmq.jar
+java -jar springboot-rocketmq/rocketmq-consume/target/rocketmq-consume.jar
+java -jar springboot-rocketmq/rocketmq-product/target/rocketmq-product.jar
 ```
 
-启动成功后，控制台会打印访问入口。打开**测试导航页**（列出全部接口，可直接点击）：
+生产者启动成功后，控制台会打印访问入口。打开**测试导航页**（列出全部接口，可直接点击）：
 
 ```
 http://localhost:11001/rocketmq-demo/producer/index
 ```
 
+消费者模块无业务 REST 接口，观察其控制台日志即可。
+
 ---
 
 ## 六、生产者接口清单与推荐测试顺序
 
-所有接口均为 `GET`，前缀 `http://localhost:11001/rocketmq-demo`。触发后请**同时观察控制台对应消费者的日志**。
+所有接口均为 `GET`，前缀 `http://localhost:11001/rocketmq-demo`。触发后请**同时观察 `rocketmq-consume` 控制台对应消费者的日志**（异步回调、事务回查等生产端日志则看 `rocketmq-product` 控制台）。
 
 | 顺序 | 接口 | 场景 | 预期现象 |
 | --- | --- | --- | --- |
 | 1 | `/producer/sync` | 同步发送 | `BasicConcurrentConsumer` 与 `LifecycleManualAckConsumer` 各消费一次（同 Topic 不同组） |
-| 2 | `/producer/async` | 异步发送（回调） | 控制台打印 `onSuccess` 回调日志 |
+| 2 | `/producer/async` | 异步发送（回调） | `rocketmq-product` 控制台打印 `onSuccess` 回调日志 |
 | 3 | `/producer/oneway` | 单向发送 | 无返回结果，仅消费者日志 |
 | 4 | `/producer/delay?delayLevel=3` | 延迟发送 | 约 **10 秒后** `DelayConsumer` 才收到，日志显示实际延迟时长 |
 | 5 | `/producer/order?orderId=ORDER-1001` | 顺序发送 | `OrderlyConsumer` 严格按 CREATE→PAY→DELIVER→FINISH 顺序打印 |
@@ -451,7 +471,10 @@ CREATE TABLE `mq_message_retry` (
 
 ---
 
-## 十、在 RocketMQ Dashboard 观察（http://172.16.75.106:8080）
+## 十、在 RocketMQ Dashboard 观察
+
+- 主实例：`http://172.16.75.106:8080`（项目当前配置所连 NameServer `172.16.75.106:9876`）。
+- 备用实例（`.105`，需先 `systemctl start rocketmq-nameserver rocketmq-broker rocketmq-dashboard`）：`http://172.16.75.105:8180/`。
 
 - **主题（Topic）**：查看自动创建的 `demo-*-topic`；点「状态」看各队列消息总量、最后更新时间。
 - **消费者（Consumer）**：查看各消费组的在线状态、**消费进度（Diff/延迟）**、TPS；`Diff=0` 表示无堆积。
@@ -495,17 +518,17 @@ A：① 确认消费组名未被其他不同逻辑的应用占用；② 集群�
 **Q4：事务消息消费者一直收不到？**
 A：说明本地事务未返回 `COMMIT`（返回了 `UNKNOWN`/`ROLLBACK`）。查看 `OrderTransactionListener` 日志与回查逻辑。
 
-**Q5：能改成 Spring Boot 3.4.x 吗？**
-A：可以。修改 `pom.xml` 中的 `<boot-version>` 即可；starter 2.3.1 兼容 Boot 3.x。
+**Q5：版本能换吗？**
+A：Spring Boot 已与父工程对齐为 3.5.16（本模块 pom 的 `boot-version` 可独立调整）；rocketmq-spring-boot-starter 保持 2.3.x 即可兼容任意 Boot 3.x。
 
 **Q6：启动报数据库连接失败 / `Communications link failure`？**
 A：本模块引入了本地消息表（MySQL）。请确认 `172.16.75.105:3306` 可达、账号密码正确；库 `springboot-rocketmq` 会由 URL 中 `createDatabaseIfNotExist=true` 自动创建。若只想跑纯 MQ 示例，可移除 `datasource`/`jpa` 配置及 `reliability` 相关包与 JPA/MySQL 依赖。
 
 **Q7：可靠消息一直是 FAILED、不自动重试？**
-A：① 确认启动类已加 `@EnableScheduling`；② 检查 `mq_message_retry` 的 `next_retry_time` 是否已到（默认首次 10s 后）；③ 可手动调 `/reliable/retry-now` 立即触发；④ 查 `/reliable/stats` 或 `/message-record/retry-stats` 看是否已达 `max-retry` 转 DEAD。
+A：① 两模块的 `MessageRetryScheduler` 的 `@Scheduled` **默认均注释**（避免两进程同时扫表竞争），需择一模块放开（启动类已有 `@EnableScheduling`）；② 检查 `mq_message_retry` 的 `next_retry_time` 是否已到（默认首次 10s 后）；③ 可手动调 `/reliable/retry-now` 立即触发；④ 查 `/reliable/stats` 或 `/message-record/retry-stats` 看是否已达 `max-retry` 转 DEAD。
 
 **Q8：生产记录已 SUCCESS，但 `mq_consume_record` 查不到对应消费记录？**
-A：说明消息未被本应用的消费组落库。常见原因：① 生产者未通过 `RocketMQHeaders.KEYS` 设置业务 Key，消费端 `bizKey` 退化为 msgId，两表对不上；② 消息被其它应用/消费组消费，本应用消费组未订阅该 Topic；③ 消费记录按 `(bizKey, topic, consumerGroup)` 唯一，查询时需带上消费组（见 `/reliable/record` 与 9.3 多消费组幂等）。
+A：说明消息未被 `rocketmq-consume` 中对应消费组落库。常见原因：① 生产者未通过 `RocketMQHeaders.KEYS` 设置业务 Key，消费端 `bizKey` 退化为 msgId，两表对不上；② 消息被其它应用/消费组消费，本模块消费组未订阅该 Topic；③ 消费记录按 `(bizKey, topic, consumerGroup)` 唯一，查询时需带上消费组（见 `/reliable/record` 与 9.3 多消费组幂等）；④ 消费者模块未启动。
 
 **Q9：`mq_produce_record`、`mq_consume_record`、`mq_message_retry` 三张表如何分工？**
 A：① `mq_produce_record`——生产端，记录一条被生产消息的发送生命周期（PENDING/SUCCESS/FAILED），仅含生产状态（第八节）；② `mq_consume_record`——消费端，记录一次消费的幂等与状态（CONSUMING/SUCCESS/FAILED/DEAD），按 `(bizKey, topic, consumerGroup)` 唯一（第九节）；③ `mq_message_retry`——统一重试表，用 `retry_type` 区分 PRODUCE(生产失败重发)/CONSUME(消费失败重放)，保存原始报文，由 `MessageRetryScheduler` 扫描调度。三者通过 `(bizKey, topic)` 关联，重试表用 `source_record_id` 回指来源记录。
@@ -516,6 +539,6 @@ A：① `mq_produce_record`——生产端，记录一条被生产消息的发�
 
 本模块是 `springboot-collection-jdk21` 的子模块，继承公共依赖（lombok 等）与插件管理，但：
 
-- 通过覆盖 `boot-version` 属性 + 自身 `dependencyManagement` **独立锁定 Spring Boot 3.3.5**；
+- 聚合 pom 自带 `dependencyManagement`，`boot-version=3.5.16` 与父工程对齐；
 - 使用标准 `spring-boot-starter-web`（非内部 `springboot-starter-web`），**便于单独拷贝运行**；
-- 额外引入 `spring-boot-starter-data-jpa` + `mysql-connector-j`，用于本地消息表持久化。
+- 两个子模块各自引入 `spring-boot-starter-data-jpa` + `mysql-connector-j`（父 pom 统一声明），用于本地消息表持久化。

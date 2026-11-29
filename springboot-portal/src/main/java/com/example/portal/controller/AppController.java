@@ -44,8 +44,9 @@ public class AppController {
     public ResultBody<PageResult<PortalApp>> adminApps(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
-            @RequestParam(required = false) String keyword) {
-        return ResultBody.success(appService.adminPage(page, size, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer status) {
+        return ResultBody.success(appService.adminPage(page, size, keyword, status));
     }
 
     @GetMapping("/apps/{id}")

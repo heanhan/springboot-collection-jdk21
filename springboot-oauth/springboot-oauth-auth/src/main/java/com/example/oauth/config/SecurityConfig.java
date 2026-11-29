@@ -24,7 +24,13 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.web.filter.OncePerRequestFilter;
 
+import jakarta.servlet.FilterChain;
 import java.io.IOException;
 
 /**
@@ -33,9 +39,10 @@ import java.io.IOException;
  * 双过滤链：
  * 1. Chain 1（order 1）：SSO 授权码链路（/oauth/authorize、/sso/**、SSO 静态页），
  *    基于浏览器 Session + formLogin，未登录访问 authorize 时引导到 /sso-login.html，
- *    登录成功后按 SavedRequest 跳回原 authorize 请求；
+ *    登录成功后按 SavedRequest 跳回原 authorize 请求；开启 CSRF 防护（XSRF-TOKEN Cookie + X-XSRF-TOKEN 头），
+ *    防止第三方站点诱导用户登录或静默批准授权；
  * 2. Chain 2（order 2，默认）：其余全部路径，沿用 STATELESS JWT 双 Token 链路
- *    （白名单 + JWT 认证过滤器 + 动态 URL 鉴权过滤器）。
+ *    （白名单 + JWT 认证过滤器 + 动态 URL 鉴权过滤器），无 Cookie 会话，不需要 CSRF。
  */
 @Configuration
 @EnableWebSecurity
@@ -122,7 +129,11 @@ public class SecurityConfig {
                 // 仅接管授权码端点与 SSO 相关路径
                 .securityMatcher("/oauth/authorize", "/oauth/authorize/**", "/sso/**",
                         "/sso-login.html", "/sso-consent.html")
-                .csrf(csrf -> csrf.disable())
+                // 开启 CSRF 防护：令牌写入 XSRF-TOKEN Cookie（非 HttpOnly，静态页 JS 可读），
+                // 页面以 X-XSRF-TOKEN 请求头或 _csrf 参数带回；覆盖登录、登出与同意授权三类 POST
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .cors(Customizer.withDefaults())
                 // 浏览器会话：已登录用户复用 Session（单点登录核心）
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
@@ -150,7 +161,9 @@ public class SecurityConfig {
                         .invalidateHttpSession(true)
                         .deleteCookies("JSESSIONID")
                         .logoutSuccessHandler((request, response, authentication) ->
-                                response.sendRedirect("/sso-login.html?logout")));
+                                response.sendRedirect("/sso-login.html?logout")))
+                // 首次访问即生成 CSRF 令牌并写入 Cookie（Security 6 默认延迟到首次使用才生成）
+                .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
         return http.build();
     }
 
@@ -173,6 +186,22 @@ public class SecurityConfig {
         return handler;
     }
 
+    /**
+     * 触发 CSRF 令牌生成：Spring Security 6 默认延迟到令牌首次被使用时才生成，
+     * 这里在请求进入时主动读取一次，确保响应携带 XSRF-TOKEN Cookie 供静态页使用
+     */
+    private static class CsrfCookieFilter extends OncePerRequestFilter {
+        @Override
+        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                        FilterChain filterChain) throws ServletException, IOException {
+            CsrfToken csrfToken = (CsrfToken) request.getAttribute("_csrf");
+            if (csrfToken != null) {
+                csrfToken.getToken();
+            }
+            filterChain.doFilter(request, response);
+        }
+    }
+
     // ==================== Chain 2：默认 STATELESS JWT 链路 ====================
 
     @Bean
@@ -187,6 +216,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // 授权配置：白名单 URL 放行，其他所有请求需要认证
                 .authorizeHttpRequests(auth -> auth
+                        // OIDC Discovery 公开（标准 OIDC 客户端在未认证时拉取服务元数据）
+                        .requestMatchers("/.well-known/openid-configuration").permitAll()
                         .requestMatchers(securityProperties.getIgnore().getUrls().toArray(new String[0])).permitAll()
                         .anyRequest().authenticated())
                 // 异常处理

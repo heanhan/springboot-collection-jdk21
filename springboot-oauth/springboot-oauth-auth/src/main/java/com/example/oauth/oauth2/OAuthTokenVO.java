@@ -8,7 +8,7 @@ import lombok.Data;
 /**
  * OAuth2 标准令牌响应（RFC 6749 Section 5.1）
  * <p>
- * 字段名按协议要求使用下划线风格：access_token / token_type / expires_in / refresh_token / scope
+ * 字段名按协议要求使用下划线风格：access_token / token_type / expires_in / refresh_token / scope / id_token
  */
 @Data
 @Builder
@@ -33,4 +33,8 @@ public class OAuthTokenVO {
 
     /** 授权范围（空格分隔） */
     private String scope;
+
+    /** OIDC ID Token（仅授权范围含 openid 时返回，JWT，RS256 签名） */
+    @JsonProperty("id_token")
+    private String idToken;
 }

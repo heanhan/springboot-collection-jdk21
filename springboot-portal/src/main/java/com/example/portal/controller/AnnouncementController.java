@@ -39,6 +39,17 @@ public class AnnouncementController {
         return ResultBody.success(announcementService.page(userId, page, size, unreadOnly));
     }
 
+    @GetMapping("/announcements/admin/page")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResultBody<PageResult<PortalAnnouncement>> adminAnnouncements(
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer status) {
+        Long userId = UserContextHolder.getRequired().getUserId();
+        return ResultBody.success(announcementService.adminPage(userId, page, size, keyword, status));
+    }
+
     @GetMapping("/announcements/{id}")
     public ResultBody<PortalAnnouncement> detail(@PathVariable Long id) {
         return ResultBody.success(announcementService.detail(

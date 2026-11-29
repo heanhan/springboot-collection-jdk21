@@ -2,6 +2,7 @@ package com.example.oauth.service.impl;
 
 import com.example.oauth.config.JwtProperties;
 import com.example.oauth.config.RsaKeyProvider;
+import com.example.oauth.common.util.AtomicRedisOps;
 import com.example.oauth.security.SecurityUser;
 import com.example.oauth.service.TokenService;
 import com.example.oauth.vo.TokenVO;
@@ -11,6 +12,9 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
@@ -39,6 +43,8 @@ public class TokenServiceImpl implements TokenService {
     private static final String TOKEN_TYPE_ACCESS = "access";
     private static final String TOKEN_TYPE_REFRESH = "refresh";
     private static final String TOKEN_TYPE_CLIENT = "client";
+    /** ID Token 类型标记（OIDC，仅用于区分令牌用途，不作为访问令牌使用） */
+    private static final String TOKEN_TYPE_ID = "id";
 
     /** 滑动续期阈值（Refresh Token 剩余有效期不足 1 天时自动刷新） */
     private static final long REFRESH_SLIDING_THRESHOLD_MS = 24 * 60 * 60 * 1000L;
@@ -95,16 +101,16 @@ public class TokenServiceImpl implements TokenService {
         Date expiration = new Date(now.getTime() + ttl * 1000);
         String jti = UUID.randomUUID().toString().replace("-", "");
 
-        String token = Jwts.builder()
+        JwtBuilder builder = Jwts.builder()
                 .setId(jti)
                 .setSubject(clientId)
                 .claim("clientId", clientId)
                 .claim("scopes", scopes)
                 .claim("tokenType", TOKEN_TYPE_CLIENT)
                 .setIssuedAt(now)
-                .setExpiration(expiration)
-                .signWith(rsaKeyProvider.getPrivateKey(), Jwts.SIG.RS256)
-                .compact();
+                .setExpiration(expiration);
+        applyIssuerAndAudience(builder, clientId);
+        String token = builder.signWith(rsaKeyProvider.getPrivateKey(), Jwts.SIG.RS256).compact();
 
         // 存储到 Redis（带 TTL），便于服务端追踪/吊销
         String key = CLIENT_KEY_PREFIX + clientId + ":" + jti;
@@ -194,24 +200,21 @@ public class TokenServiceImpl implements TokenService {
                 return null;
             }
 
-            // Redis 二次校验
+            // Redis 二次校验：原子读取并删除（读取即作废），并发重放时只有一个请求能拿到值
             Long userId = claims.get("userId", Long.class);
             String jti = claims.getId();
             String refreshKey = REFRESH_KEY_PREFIX + userId + ":" + jti;
-            Object stored = redisTemplate.opsForValue().get(refreshKey);
+            Object stored = AtomicRedisOps.getAndDelete(redisTemplate, refreshKey);
             if (stored == null) {
-                log.warn("Refresh Token 在 Redis 中不存在");
+                log.warn("Refresh Token 在 Redis 中不存在或已被使用");
                 return null;
             }
 
             // 构建用户信息
             SecurityUser securityUser = buildSecurityUserFromClaims(claims);
 
-            // 将旧 Refresh Token 加入黑名单
+            // 将旧 Refresh Token 加入黑名单（Redis 中的记录已在原子读取时删除）
             blacklistToken(refreshToken, jwtProperties.getRefreshExpire());
-
-            // 删除 Redis 中的旧 Refresh Token
-            redisTemplate.delete(refreshKey);
 
             // 保留原 client_id / scope claim（OAuth2 授权码模式签发的令牌）
             String clientId = claims.get("client_id", String.class);
@@ -265,7 +268,7 @@ public class TokenServiceImpl implements TokenService {
             return false;
         }
         token = removePrefix(token);
-        String blacklistKey = BLACKLIST_KEY_PREFIX + token.hashCode();
+        String blacklistKey = blacklistKey(token);
         return Boolean.TRUE.equals(redisTemplate.hasKey(blacklistKey));
     }
 
@@ -338,8 +341,47 @@ public class TokenServiceImpl implements TokenService {
         if (scopes != null && !scopes.isEmpty()) {
             builder.claim("scope", String.join(" ", scopes));
         }
-        return builder.signWith(rsaKeyProvider.getPrivateKey(), Jwts.SIG.RS256)
-                .compact();
+        applyIssuerAndAudience(builder, clientId);
+        return builder.signWith(rsaKeyProvider.getPrivateKey(), Jwts.SIG.RS256).compact();
+    }
+
+    /**
+     * 附加 iss 与 aud claim：iss 取 jwt.issuer；aud 为客户端标识（无客户端标识的第一方令牌不设 aud）
+     */
+    private void applyIssuerAndAudience(JwtBuilder builder, String clientId) {
+        if (StringUtils.hasText(jwtProperties.getIssuer())) {
+            builder.issuer(jwtProperties.getIssuer());
+        }
+        if (StringUtils.hasText(clientId)) {
+            builder.audience().add(clientId).and();
+        }
+    }
+
+    /**
+     * 签发 OIDC ID Token（OIDC Core 授权码流程）：同一 RSA 私钥 RS256 签名，header 带 kid，
+     * 有效期与 Access Token 一致；sub 为用户 ID 字符串，aud 为客户端标识，nonce 原样带回（可空）
+     */
+    @Override
+    public String generateIdToken(SecurityUser user, String clientId, String nonce, Collection<String> scopes) {
+        Date now = new Date();
+        Date expiration = new Date(now.getTime() + jwtProperties.getAccessExpire() * 1000);
+        JwtBuilder builder = Jwts.builder()
+                .header().keyId(rsaKeyProvider.getKeyId()).and()
+                .setId(UUID.randomUUID().toString().replace("-", ""))
+                .issuer(jwtProperties.getIssuer())
+                .subject(String.valueOf(user.getUserId()))
+                .audience().add(clientId).and()
+                .claim("azp", clientId)
+                .claim("preferred_username", user.getUsername())
+                .claim("name", StringUtils.hasText(user.getNickname()) ? user.getNickname() : user.getUsername())
+                .claim("nonce", nonce)
+                .claim("tokenType", TOKEN_TYPE_ID)
+                .issuedAt(now)
+                .expiration(expiration);
+        if (scopes != null && !scopes.isEmpty()) {
+            builder.claim("scope", String.join(" ", scopes));
+        }
+        return builder.signWith(rsaKeyProvider.getPrivateKey(), Jwts.SIG.RS256).compact();
     }
 
     /**
@@ -409,8 +451,25 @@ public class TokenServiceImpl implements TokenService {
      * 将 Token 加入黑名单
      */
     private void blacklistToken(String token, long ttlSeconds) {
-        String blacklistKey = BLACKLIST_KEY_PREFIX + token.hashCode();
-        redisTemplate.opsForValue().set(blacklistKey, "1", ttlSeconds, TimeUnit.SECONDS);
+        redisTemplate.opsForValue().set(blacklistKey(token), "1", ttlSeconds, TimeUnit.SECONDS);
+    }
+
+    /**
+     * 黑名单键：令牌的 SHA-256 十六进制摘要
+     * （不使用 String.hashCode()：仅 32 位且算法固定，不同令牌可能碰撞导致正常令牌被误判为已失效）
+     */
+    private String blacklistKey(String token) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16)).append(Character.forDigit(b & 0xF, 16));
+            }
+            return BLACKLIST_KEY_PREFIX + hex;
+        } catch (NoSuchAlgorithmException e) {
+            // SHA-256 必然支持，不会发生
+            throw new IllegalStateException(e);
+        }
     }
 
     /**

@@ -35,6 +35,7 @@ import java.util.Map;
  * 3. client_credentials：客户端机器令牌（M2M）。
  * 客户端认证支持 HTTP Basic 头与表单参数两种方式（Basic 优先）。
  * 响应为标准 {access_token, token_type, expires_in, refresh_token, scope}，
+ * 授权范围含 openid（OIDC）时额外返回 id_token；
  * 错误为 {error, error_description}（见 {@link OAuth2ExceptionHandler}）。
  * 该端点在白名单中放行（依靠客户端凭证自身鉴权）。
  */
@@ -48,6 +49,9 @@ public class OAuthTokenController {
     private final OAuthCodeService codeService;
     private final TokenService tokenService;
     private final UserDetailsServiceImpl userDetailsService;
+
+    /** OIDC 保留 scope */
+    private static final String SCOPE_OPENID = "openid";
 
     public OAuthTokenController(OAuthClientService clientService,
                                 OAuthCodeService codeService,
@@ -131,19 +135,26 @@ public class OAuthTokenController {
                 ? Arrays.asList(info.getScope().split(" ")) : Collections.<String>emptyList();
         TokenVO tokenVO = tokenService.generateDualToken(user, client.getClientId(), scopes);
         log.info("客户端 [{}] 以授权码为用户 [{}] 换取双 Token 成功", clientId, user.getUsername());
-        return OAuthTokenVO.builder()
+        OAuthTokenVO.OAuthTokenVOBuilder builder = OAuthTokenVO.builder()
                 .accessToken(tokenVO.getAccessToken())
                 .tokenType("Bearer")
                 .expiresIn(tokenVO.getAccessExpiresIn())
                 .refreshToken(tokenVO.getRefreshToken())
-                .scope(info.getScope())
-                .build();
+                .scope(info.getScope());
+        // OIDC：授权范围含 openid 时签发 ID Token（nonce 原样带回）
+        if (scopes.contains(SCOPE_OPENID)) {
+            builder.idToken(tokenService.generateIdToken(user, client.getClientId(), info.getNonce(), scopes));
+        }
+        return builder.build();
     }
 
     // ==================== refresh_token ====================
 
     /**
      * 刷新令牌模式：复用现有旋转 + 黑名单逻辑
+     * <p>
+     * RFC 6749 §6：刷新令牌只能由签发它的客户端使用，这里校验令牌中的 client_id 与当前认证客户端一致，
+     * 防止持有效凭证的客户端刷新其他客户端（或门户自身登录）签发的令牌。
      */
     private OAuthTokenVO refreshToken(String clientId, String clientSecret, Map<String, String> params) {
         clientService.authenticateClient(clientId, clientSecret, "refresh_token");
@@ -151,17 +162,35 @@ public class OAuthTokenController {
         if (!StringUtils.hasText(refreshToken)) {
             throw new OAuth2Exception("invalid_request", "refresh_token 不能为空");
         }
+        Map<String, Object> claims = tokenService.parseToken(refreshToken);
+        if (claims == null) {
+            throw new OAuth2Exception("invalid_grant", "刷新令牌无效或已过期");
+        }
+        Object tokenClientId = claims.get("client_id");
+        if (tokenClientId == null || !clientId.equals(tokenClientId.toString())) {
+            log.warn("客户端 [{}] 尝试使用不属于它的刷新令牌（令牌 client_id={}），已拒绝", clientId, tokenClientId);
+            throw new OAuth2Exception("invalid_grant", "刷新令牌与客户端不匹配");
+        }
         TokenVO tokenVO = tokenService.refreshAccessToken(refreshToken);
         if (tokenVO == null) {
             throw new OAuth2Exception("invalid_grant", "刷新令牌无效或已过期");
         }
-        return OAuthTokenVO.builder()
+        String scope = resolveScopeClaim(tokenVO.getAccessToken());
+        OAuthTokenVO.OAuthTokenVOBuilder builder = OAuthTokenVO.builder()
                 .accessToken(tokenVO.getAccessToken())
                 .tokenType("Bearer")
                 .expiresIn(tokenVO.getAccessExpiresIn())
                 .refreshToken(tokenVO.getRefreshToken())
-                .scope(resolveScopeClaim(tokenVO.getAccessToken()))
-                .build();
+                .scope(scope);
+        // OIDC：原授权范围含 openid 时刷新响应也附带新 ID Token（刷新流程不再携带 nonce）
+        if (scope != null && Arrays.asList(scope.split(" ")).contains(SCOPE_OPENID)) {
+            Object userId = claims.get("userId");
+            SecurityUser user = userId == null ? null : userDetailsService.loadUserById(Long.valueOf(userId.toString()));
+            if (user != null) {
+                builder.idToken(tokenService.generateIdToken(user, clientId, null, Arrays.asList(scope.split(" "))));
+            }
+        }
+        return builder.build();
     }
 
     // ==================== client_credentials ====================

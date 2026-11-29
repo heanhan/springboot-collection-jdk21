@@ -44,6 +44,17 @@ public interface TokenService {
     TokenVO generateClientToken(String clientId, Collection<String> scopes, long expireSeconds);
 
     /**
+     * 签发 OIDC ID Token（授权码流程 scope 含 openid 时调用）
+     *
+     * @param securityUser 授权用户
+     * @param clientId     客户端标识（aud / azp）
+     * @param nonce        客户端在授权请求中传入的 nonce（可空）
+     * @param scopes       授权范围（可空）
+     * @return ID Token（JWT，RS256 签名，有效期与 Access Token 一致）
+     */
+    String generateIdToken(SecurityUser securityUser, String clientId, String nonce, Collection<String> scopes);
+
+    /**
      * 校验 Access Token
      *
      * @param token JWT 字符串

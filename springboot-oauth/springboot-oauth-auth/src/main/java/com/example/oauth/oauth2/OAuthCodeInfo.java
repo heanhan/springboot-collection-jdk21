@@ -34,4 +34,7 @@ public class OAuthCodeInfo implements Serializable {
 
     /** PKCE 挑战算法（当前仅支持 S256） */
     private String codeChallengeMethod;
+
+    /** OIDC 授权请求中的 nonce（可空，换取令牌时原样写入 ID Token） */
+    private String nonce;
 }

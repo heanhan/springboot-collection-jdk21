@@ -1,6 +1,8 @@
 package com.example.oauth.oauth2;
 
+import com.example.oauth.entity.OAuthApproval;
 import com.example.oauth.entity.OAuthClient;
+import com.example.oauth.repository.OAuthApprovalRepository;
 import com.example.oauth.repository.OAuthClientRepository;
 import com.example.oauth.security.SecurityUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -30,10 +33,13 @@ import java.util.stream.Collectors;
  * <p>
  * 由 SecurityConfig 的 Chain 1（Session + formLogin）接管：
  * 1. GET /oauth/authorize：未登录时重定向到 /sso-login.html，登录后跳回本端点；
- *    校验通过后重定向到授权确认页 /sso-consent.html；
+ *    校验通过后重定向到授权确认页 /sso-consent.html；若该用户已同意过此客户端且本次范围未扩大
+ *    （授权记忆），则直接签发授权码回跳客户端，不再弹同意页（prompt=consent 可强制弹）；
  * 2. GET /oauth/authorize/info：供确认页渲染客户端与授权范围信息；
- * 3. POST /oauth/authorize/approve：用户确认/拒绝授权，确认则生成一次性授权码，
+ * 3. POST /oauth/authorize/approve：用户确认/拒绝授权，确认则生成一次性授权码并记录授权记忆，
  *    返回携带 code+state（或 error）的重定向 URL，由前端跳转回客户端。
+ * <p>
+ * OIDC 兼容：scope 支持保留值 openid（无需客户端注册），nonce 参数随授权码透传到 ID Token。
  */
 @Slf4j
 @RestController
@@ -42,12 +48,23 @@ import java.util.stream.Collectors;
 public class OAuthAuthorizeController {
 
     private final OAuthClientRepository clientRepository;
+    private final OAuthApprovalRepository approvalRepository;
     private final OAuthCodeService codeService;
 
-    public OAuthAuthorizeController(OAuthClientRepository clientRepository, OAuthCodeService codeService) {
+    public OAuthAuthorizeController(OAuthClientRepository clientRepository,
+                                   OAuthApprovalRepository approvalRepository,
+                                   OAuthCodeService codeService) {
         this.clientRepository = clientRepository;
+        this.approvalRepository = approvalRepository;
         this.codeService = codeService;
     }
+
+    /** OIDC 保留 scope，无需客户端注册即可请求 */
+    private static final Set<String> OIDC_RESERVED_SCOPES =
+            new LinkedHashSet<>(Arrays.asList("openid", "profile", "email"));
+
+    /** prompt 参数值：强制弹同意页 */
+    private static final String PROMPT_CONSENT = "consent";
 
     // ==================== GET /oauth/authorize ====================
 
@@ -63,6 +80,8 @@ public class OAuthAuthorizeController {
                           @RequestParam(value = "state", required = false) String state,
                           @RequestParam(value = "code_challenge", required = false) String codeChallenge,
                           @RequestParam(value = "code_challenge_method", required = false) String codeChallengeMethod,
+                          @RequestParam(value = "nonce", required = false) String nonce,
+                          @RequestParam(value = "prompt", required = false) String prompt,
                           HttpServletResponse response) throws IOException {
         // 客户端与回调地址校验失败时不能重定向（RFC 6749 Section 4.1.2.1），直接返回错误
         OAuthClient client = validateClientAndRedirect(clientId, redirectUri);
@@ -83,6 +102,15 @@ public class OAuthAuthorizeController {
             return;
         }
 
+        // 授权记忆：该用户已同意过此客户端且本次范围未扩大（且未要求强制确认），直接签发授权码回跳
+        SecurityUser user = currentUser();
+        if (canSkipConsent(user, clientId, resolvedScope, prompt)) {
+            String code = codeService.createCode(user.getUserId(), clientId, redirectUri, resolvedScope, codeChallenge, nonce);
+            log.info("用户 [{}] 已授权过客户端 [{}]，跳过同意页直接签发授权码，scope: {}", user.getUsername(), clientId, resolvedScope);
+            redirectWithCode(response, redirectUri, code, state);
+            return;
+        }
+
         // 重定向到授权确认页，透传全部授权参数
         Map<String, String> params = new LinkedHashMap<>();
         params.put("client_id", clientId);
@@ -90,6 +118,7 @@ public class OAuthAuthorizeController {
         params.put("scope", resolvedScope);
         params.put("state", state);
         params.put("code_challenge", codeChallenge);
+        params.put("nonce", nonce);
         response.sendRedirect(buildUrl("/sso-consent.html", params));
     }
 
@@ -132,6 +161,7 @@ public class OAuthAuthorizeController {
                                        @RequestParam(value = "scope", required = false) String scope,
                                        @RequestParam(value = "state", required = false) String state,
                                        @RequestParam(value = "code_challenge", required = false) String codeChallenge,
+                                       @RequestParam(value = "nonce", required = false) String nonce,
                                        @RequestParam(value = "approve", defaultValue = "false") boolean approve) {
         OAuthClient client = validateClientAndRedirect(clientId, redirectUri);
         String resolvedScope = resolveScope(client, scope);
@@ -139,8 +169,9 @@ public class OAuthAuthorizeController {
 
         Map<String, String> params = new LinkedHashMap<>();
         if (approve) {
-            String code = codeService.createCode(user.getUserId(), clientId, redirectUri, resolvedScope, codeChallenge);
+            String code = codeService.createCode(user.getUserId(), clientId, redirectUri, resolvedScope, codeChallenge, nonce);
             params.put("code", code);
+            saveApproval(user.getUserId(), clientId, resolvedScope);
             log.info("用户 [{}] 同意授权客户端 [{}]，scope: {}", user.getUsername(), clientId, resolvedScope);
         } else {
             params.put("error", "access_denied");
@@ -185,7 +216,7 @@ public class OAuthAuthorizeController {
 
     /**
      * 校验并解析授权范围：请求 scope（空格分隔）必须是客户端注册 scope（逗号分隔）的子集，
-     * 未请求时默认授予客户端全部注册 scope
+     * 未请求时默认授予客户端全部注册 scope；OIDC 保留 scope（openid/profile/email）无需注册即可请求
      */
     private String resolveScope(OAuthClient client, String scope) {
         Set<String> registered = new LinkedHashSet<>();
@@ -199,10 +230,70 @@ public class OAuthAuthorizeController {
             return String.join(" ", registered);
         }
         Set<String> requested = new LinkedHashSet<>(Arrays.asList(scope.trim().split("\\s+")));
-        if (!registered.containsAll(requested)) {
+        Set<String> toCheck = new LinkedHashSet<>(requested);
+        toCheck.removeAll(OIDC_RESERVED_SCOPES);
+        if (!registered.containsAll(toCheck)) {
             throw new OAuth2Exception("invalid_scope", "请求的授权范围超出客户端注册范围");
         }
         return String.join(" ", requested);
+    }
+
+    /**
+     * 是否可跳过同意页：prompt=consent 不跳过；存在授权记录且请求范围（含 openid）是已同意范围的子集
+     */
+    private boolean canSkipConsent(SecurityUser user, String clientId, String requestedScope, String prompt) {
+        if (StringUtils.hasText(prompt)
+                && Arrays.asList(prompt.trim().split("\\s+")).contains(PROMPT_CONSENT)) {
+            return false;
+        }
+        OAuthApproval approval = approvalRepository.findByUserIdAndClientId(user.getUserId(), clientId);
+        if (approval == null || !StringUtils.hasText(approval.getScopes())) {
+            return false;
+        }
+        Set<String> approved = new LinkedHashSet<>(Arrays.asList(approval.getScopes().trim().split("\\s+")));
+        return approved.containsAll(splitScopes(requestedScope));
+    }
+
+    /**
+     * 保存授权记忆：（用户，客户端）已有记录时取范围并集，避免较小范围的再次同意反而丢失之前的授权
+     */
+    private void saveApproval(Long userId, String clientId, String scope) {
+        Date now = new Date();
+        OAuthApproval approval = approvalRepository.findByUserIdAndClientId(userId, clientId);
+        if (approval == null) {
+            approval = new OAuthApproval();
+            approval.setUserId(userId);
+            approval.setClientId(clientId);
+            approval.setScopes(scope);
+            approval.setCreateTime(now);
+        } else {
+            Set<String> merged = new LinkedHashSet<>(splitScopes(approval.getScopes()));
+            merged.addAll(splitScopes(scope));
+            approval.setScopes(String.join(" ", merged));
+        }
+        approval.setUpdateTime(now);
+        approvalRepository.save(approval);
+    }
+
+    /**
+     * 空格分隔的 scope 串转集合（空串返回空集合）
+     */
+    private Set<String> splitScopes(String scope) {
+        Set<String> result = new LinkedHashSet<>();
+        if (StringUtils.hasText(scope)) {
+            result.addAll(Arrays.asList(scope.trim().split("\\s+")));
+        }
+        return result;
+    }
+
+    /**
+     * 携带授权码重定向回客户端
+     */
+    private void redirectWithCode(HttpServletResponse response, String redirectUri, String code, String state) throws IOException {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("code", code);
+        params.put("state", state);
+        response.sendRedirect(buildUrl(redirectUri, params));
     }
 
     /**

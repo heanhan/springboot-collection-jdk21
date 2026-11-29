@@ -442,6 +442,7 @@ PUT _index_template/service-logs
 | 集群 yellow | 单节点副本未分配。索引设 `number_of_replicas: 0`（本环境模板已设；手动建的索引记得带） |
 | 写完立刻搜不到 | 近实时 1s refresh。等 1 秒或加 `?refresh=true`（仅学习用） |
 | Kibana "server is not ready yet" | 启动中（约 1 分钟）；久不好查 `/var/log/kibana/kibana.log`，常见为 ES 连不上/账号错 |
+| 服务器重启后 Kibana `failed`，日志 `ENOENT .../kibana.pid` | `/var/run` 重启清空。本环境 unit 已加 `RuntimeDirectory=kibana` 修复；若复现：`systemctl reset-failed kibana && systemctl start kibana` |
 | Kibana 登录报账号错 | UI 登录用 ES 用户（elastic）；`kibana_system` 只供服务内部连 ES，不能登 UI |
 | 日志写了但 ES 没有 | 按 5.3 顺序逐段查：文件路径是否匹配 `/opt/logs/*.log` → filebeat 日志 → logstash events → ES 索引 |
 | Logstash 报 ES 401 | `beats.conf` output 的 user/password 与 ES 实际不符 |

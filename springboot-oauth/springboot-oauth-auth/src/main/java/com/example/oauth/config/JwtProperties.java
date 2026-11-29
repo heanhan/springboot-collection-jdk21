@@ -20,6 +20,9 @@ public class JwtProperties {
     /** 密钥 ID（用于 JWK 的 kid，资源服务器按 kid 匹配公钥） */
     private String keyId = "oauth-auth-rsa-key";
 
+    /** 签发者标识（JWT 的 iss claim 与 OIDC discovery 的 issuer），应为第三方可达的授权中心基地址 */
+    private String issuer = "http://localhost:9000";
+
     /** RSA 非对称密钥配置（RS256 签名/验签） */
     private Rsa rsa = new Rsa();
 

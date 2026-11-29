@@ -57,7 +57,7 @@
         <!-- 公共依赖版本（覆盖 spring-boot BOM 中的对应属性） -->
         <fastjson.version>2.0.32</fastjson.version>
         <commons-lang3.version>3.14.0</commons-lang3.version>
-        <hibernate.version>6.2.7.Final</hibernate.version>
+        <hibernate.version>6.6.53.Final</hibernate.version>
 
         <!-- 数据库 / 持久层 -->
         <druid.version>1.2.16</druid.version>

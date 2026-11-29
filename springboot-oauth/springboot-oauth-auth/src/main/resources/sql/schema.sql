@@ -116,3 +116,16 @@ CREATE TABLE `oauth_client` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_client_id` (`client_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='OAuth 客户端表';
+
+-- ==================== OAuth 用户授权记录表（同意页授权记忆，已同意且范围未扩大时跳过同意页） ====================
+DROP TABLE IF EXISTS `oauth_approval`;
+CREATE TABLE `oauth_approval` (
+    `id`          BIGINT      NOT NULL COMMENT '主键ID（Snowflake）',
+    `user_id`     BIGINT      NOT NULL COMMENT '授权用户ID',
+    `client_id`   VARCHAR(64) NOT NULL COMMENT '客户端标识',
+    `scopes`      VARCHAR(256) DEFAULT NULL COMMENT '已同意的授权范围（空格分隔）',
+    `create_time` DATETIME    DEFAULT NULL COMMENT '首次同意时间',
+    `update_time` DATETIME    DEFAULT NULL COMMENT '最近一次同意时间（范围扩大时更新）',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_client` (`user_id`, `client_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='OAuth 用户授权记录表';

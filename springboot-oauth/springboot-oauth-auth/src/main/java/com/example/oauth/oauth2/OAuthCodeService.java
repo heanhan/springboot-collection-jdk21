@@ -1,6 +1,7 @@
 package com.example.oauth.oauth2;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.example.oauth.common.util.AtomicRedisOps;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
@@ -13,7 +14,7 @@ import java.util.concurrent.TimeUnit;
  * 授权码服务（Redis 存储）
  * <p>
  * key 为 oauth:code:{code}，值为 {@link OAuthCodeInfo} 的 JSON 串，
- * TTL 由 oauth.code-expire 控制（默认 60 秒）；换取令牌时立即删除，保证授权码一次性使用。
+ * TTL 由 oauth.code-expire 控制（默认 60 秒）；换取令牌时原子「读取并删除」，保证授权码只能被使用一次。
  */
 @Slf4j
 @Service
@@ -37,9 +38,10 @@ public class OAuthCodeService {
      * @param redirectUri   授权时校验通过的回调地址
      * @param scope         授权范围（空格分隔）
      * @param codeChallenge PKCE 挑战值（可空）
+     * @param nonce         OIDC nonce（可空）
      * @return 授权码
      */
-    public String createCode(Long userId, String clientId, String redirectUri, String scope, String codeChallenge) {
+    public String createCode(Long userId, String clientId, String redirectUri, String scope, String codeChallenge, String nonce) {
         String code = UUID.randomUUID().toString().replace("-", "");
         OAuthCodeInfo info = new OAuthCodeInfo();
         info.setCode(code);
@@ -51,6 +53,7 @@ public class OAuthCodeService {
         if (StringUtils.hasText(codeChallenge)) {
             info.setCodeChallengeMethod("S256");
         }
+        info.setNonce(nonce);
         redisTemplate.opsForValue().set(CODE_KEY_PREFIX + code, JSONObject.toJSONString(info),
                 oauthProperties.getCodeExpire(), TimeUnit.SECONDS);
         log.info("用户 [{}] 为客户端 [{}] 生成授权码，有效期 {} 秒", userId, clientId, oauthProperties.getCodeExpire());
@@ -58,22 +61,20 @@ public class OAuthCodeService {
     }
 
     /**
-     * 消费授权码（读取后立即删除，保证一次性）
+     * 消费授权码（原子读取并删除，保证一次性；并发重放时只有一个请求能拿到值）
      *
      * @param code 授权码
-     * @return 授权码携带信息，不存在或已过期返回 null
+     * @return 授权码携带信息，不存在或已被使用返回 null
      */
     public OAuthCodeInfo consumeCode(String code) {
         if (!StringUtils.hasText(code)) {
             return null;
         }
         String key = CODE_KEY_PREFIX + code;
-        Object stored = redisTemplate.opsForValue().get(key);
+        Object stored = AtomicRedisOps.getAndDelete(redisTemplate, key);
         if (stored == null) {
             return null;
         }
-        // 立即删除，防止重放
-        redisTemplate.delete(key);
         return JSONObject.parseObject(stored.toString(), OAuthCodeInfo.class);
     }
 }

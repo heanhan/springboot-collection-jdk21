@@ -14,6 +14,9 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class CaptchaVO {
 
+    /** 是否启用图形验证码 */
+    private Boolean enabled;
+
     /** 验证码标识（登录时随用户名密码一并回传） */
     private String captchaKey;
 

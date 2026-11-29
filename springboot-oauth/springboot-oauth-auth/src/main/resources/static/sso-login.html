@@ -54,8 +54,10 @@
 <div class="card">
     <h1>OAuth2 授权中心</h1>
     <p class="sub">统一身份认证 · 单点登录</p>
-    <!-- 表单登录由 Spring Security 在 /sso/login 处理，成功后按 SavedRequest 跳回原授权请求 -->
+    <!-- 表单登录由 Spring Security 在 /sso/login 处理，成功后按 SavedRequest 跳回原授权请求；
+         _csrf 为 CSRF 令牌（服务端写入 XSRF-TOKEN Cookie，页面脚本读取后填入） -->
     <form method="post" action="/sso/login">
+        <input type="hidden" name="_csrf" id="csrfToken">
         <label for="username">账号</label>
         <input id="username" name="username" type="text" autocomplete="username" required autofocus>
         <label for="password">密码</label>
@@ -75,6 +77,14 @@
         } else if (params.has('logout')) {
             msg.className = 'msg info';
             msg.textContent = '您已安全退出登录';
+        }
+
+        // CSRF 令牌：从 Cookie 读出后随表单以 _csrf 参数提交
+        document.getElementById('csrfToken').value = getCookie('XSRF-TOKEN') || '';
+
+        function getCookie(name) {
+            var match = document.cookie.match(new RegExp('(^|;\\s*)' + name + '=([^;]*)'));
+            return match ? decodeURIComponent(match[2]) : null;
         }
     })();
 </script>

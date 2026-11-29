@@ -1,12 +1,14 @@
 spring:
-  config:
-    import: optional:file:./config/application-prod-local.yml
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://127.0.0.1:3306/springboot-jpa?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=true
+    username: root
+    password: abcd@123456
     druid:
       driver-class-name: com.mysql.cj.jdbc.Driver
       url: jdbc:mysql://127.0.0.1:3306/springboot-jpa?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=true
+      username: root
+      password: abcd@123456
       filter:
         config:
           enabled: false
@@ -36,6 +38,7 @@ spring:
     redis:
       host: 127.0.0.1
       port: 6379
+      password: abcd@123456
       database: 0
       timeout: 3000ms
       lettuce:

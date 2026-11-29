@@ -18,6 +18,7 @@ import com.example.oauth.security.starter.UserContextHolder;
 import com.example.oauth.security.starter.OAuthUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -56,12 +57,23 @@ public class AnnouncementService {
                     + "WHERE ua.announcement_id = portal_announcement.id AND ua.user_id = {0}", userId);
         }
         Page<PortalAnnouncement> result = announcementMapper.selectPage(new Page<>(page, size), wrapper);
-        Set<Long> readIds = readMapper.selectList(new LambdaQueryWrapper<PortalUserAnnouncement>()
-                        .eq(PortalUserAnnouncement::getUserId, userId)
-                        .in(PortalUserAnnouncement::getAnnouncementId,
-                                result.getRecords().stream().map(PortalAnnouncement::getId).toList()))
-                .stream().map(PortalUserAnnouncement::getAnnouncementId).collect(Collectors.toSet());
-        result.getRecords().forEach(item -> item.setRead(readIds.contains(item.getId())));
+        markRead(userId, result.getRecords());
+        return PageResult.from(result);
+    }
+
+    public PageResult<PortalAnnouncement> adminPage(Long userId, long page, long size,
+                                                   String keyword, Integer status) {
+        Page<PortalAnnouncement> result = announcementMapper.selectPage(
+                new Page<>(page, size),
+                new LambdaQueryWrapper<PortalAnnouncement>()
+                        .eq(status != null, PortalAnnouncement::getStatus, status)
+                        .and(StringUtils.hasText(keyword), wrapper -> wrapper
+                                .like(PortalAnnouncement::getTitle, keyword)
+                                .or().like(PortalAnnouncement::getContent, keyword))
+                        .orderByDesc(PortalAnnouncement::getPinned)
+                        .orderByDesc(PortalAnnouncement::getPublishTime)
+                        .orderByDesc(PortalAnnouncement::getId));
+        markRead(userId, result.getRecords());
         return PageResult.from(result);
     }
 
@@ -186,6 +198,18 @@ public class AnnouncementService {
         return new MessageSummary(unreadCount(userId), unreadTodos, items);
     }
 
+    private void markRead(Long userId, List<PortalAnnouncement> announcements) {
+        if (announcements.isEmpty()) {
+            return;
+        }
+        Set<Long> readIds = readMapper.selectList(new LambdaQueryWrapper<PortalUserAnnouncement>()
+                        .eq(PortalUserAnnouncement::getUserId, userId)
+                        .in(PortalUserAnnouncement::getAnnouncementId,
+                                announcements.stream().map(PortalAnnouncement::getId).toList()))
+                .stream().map(PortalUserAnnouncement::getAnnouncementId).collect(Collectors.toSet());
+        announcements.forEach(item -> item.setRead(readIds.contains(item.getId())));
+    }
+
     private PortalAnnouncement published(Long id) {
         PortalAnnouncement announcement = requireAnnouncement(id);
         LocalDateTime now = LocalDateTime.now();
@@ -214,9 +238,9 @@ public class AnnouncementService {
         if (request.publishTime() != null) {
             announcement.setPublishTime(request.publishTime().truncatedTo(ChronoUnit.SECONDS));
         }
-        if (request.expireTime() != null) {
-            announcement.setExpireTime(request.expireTime().truncatedTo(ChronoUnit.SECONDS));
-        }
+        announcement.setExpireTime(request.expireTime() != null
+                ? request.expireTime().truncatedTo(ChronoUnit.SECONDS)
+                : null);
     }
 
     private <T> T defaultValue(T value, T defaultValue) {

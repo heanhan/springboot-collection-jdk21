@@ -71,7 +71,13 @@ public class AuthController {
     @GetMapping("/captcha")
     @Operation(summary = "获取图形验证码")
     public CaptchaVO captcha() {
-        return captchaService.generate();
+        boolean enabled = Boolean.TRUE.equals(securityProperties.getCaptcha().getEnabled());
+        if (!enabled) {
+            return CaptchaVO.builder().enabled(false).build();
+        }
+        CaptchaVO result = captchaService.generate();
+        result.setEnabled(true);
+        return result;
     }
 
     // ==================== POST /auth/login ====================

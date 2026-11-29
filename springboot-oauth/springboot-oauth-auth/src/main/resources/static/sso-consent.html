@@ -96,7 +96,7 @@
                 var list = document.getElementById('scopeList');
                 (info.scopes || []).forEach(function (s) {
                     var li = document.createElement('li');
-                    li.textContent = s;
+                    li.textContent = scopeLabel(s);
                     list.appendChild(li);
                 });
             })
@@ -110,11 +110,16 @@
             body.set('scope', params.get('scope') || '');
             body.set('state', params.get('state') || '');
             body.set('code_challenge', params.get('code_challenge') || '');
+            body.set('nonce', params.get('nonce') || '');
             body.set('approve', approve ? 'true' : 'false');
             fetch('/oauth/authorize/approve', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                // CSRF 令牌从 XSRF-TOKEN Cookie 读出，以请求头带回
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || ''
+                },
                 body: body.toString()
             })
                 .then(function (resp) { return resp.json(); })
@@ -131,10 +136,19 @@
         document.getElementById('approveBtn').onclick = function () { submit(true); };
         document.getElementById('denyBtn').onclick = function () { submit(false); };
 
+        // scope 展示文案：OIDC 保留 scope 补充中文说明，其余原样展示
+        var scopeLabels = { openid: 'openid（验证您的身份）', profile: 'profile（基本资料）', email: 'email（邮箱）' };
+        function scopeLabel(s) { return scopeLabels[s] || s; }
+
         function escapeHtml(text) {
             var div = document.createElement('div');
             div.textContent = text == null ? '' : text;
             return div.innerHTML;
+        }
+
+        function getCookie(name) {
+            var match = document.cookie.match(new RegExp('(^|;\\s*)' + name + '=([^;]*)'));
+            return match ? decodeURIComponent(match[2]) : null;
         }
     })();
 </script>

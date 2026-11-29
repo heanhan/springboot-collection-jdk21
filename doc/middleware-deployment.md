@@ -3,6 +3,7 @@
 > 面向新人：从零在开发虚拟机上安装 / 重装本项目全部中间件的可复现步骤。
 > 连接与使用见 [middleware-usage.md](middleware-usage.md)。
 > 服务器已留有可复现安装脚本 `/opt/packages/mw-install.sh`（子命令 `minio|mongo|rocketmq|es`），本文与其一致。
+> 既有的 Redis / Nacos 由 `/opt/packages/mw-existing.sh` 转 systemd 托管（见第八章）。
 
 ## 一、环境概览
 
@@ -21,8 +22,8 @@
 ```
 /opt/
 ├── mysql8/mysql          # MySQL 8（既有）
-├── redis/redis-{6,7,8}   # Redis 多版本（既有）
-├── nacos/                # Nacos 3.x（既有）
+├── redis/redis-{6,7,8}   # Redis 多版本（既有；redis-6 在用 6379，systemd: redis）
+├── nacos/                # Nacos 3.x（既有，systemd: nacos）
 ├── minio/                # MinIO 二进制 + data/（源码编译产物）
 ├── minio-src/            # MinIO 源码（编译用）
 ├── mongodb/              # MongoDB 7.0.14 + mongosh + data/ logs/ mongod.conf
@@ -303,7 +304,7 @@ logging.dest: /var/log/kibana/kibana.log
 ```
 
 - 先经 ES API 设 `kibana_system` 密码：`POST /_security/user/kibana_system/_password`（用 elastic 认证）。
-- systemd：`User=kibana`，`ExecStart=/opt/elk/kibana-7.17.20/bin/kibana`，`TimeoutStartSec=180`（启动约 1 分钟）。
+- systemd：`User=kibana`，`ExecStart=/opt/elk/kibana-7.17.20/bin/kibana`，`TimeoutStartSec=180`（启动约 1 分钟）；**必须** `RuntimeDirectory=kibana`（`/var/run` 为 tmpfs，重启后目录消失，pid.file 写入失败会 FATAL），并设 `StartLimitIntervalSec=0` + `RestartSec=10`（避免开机 ES 未就绪时反复重启触发 "repeated too quickly"）。ES/Logstash/Filebeat unit 同样加了后两项。
 - UI 登录用 ES 用户（elastic / abcd@123456）。
 
 ### 7.2 Logstash（5044 beats → ES）
@@ -329,10 +330,81 @@ bash /opt/packages/mw-elk.sh verify
 # 测试日志行 20s 内命中 service-logs-<日期> 索引；kibana api/status 返回 7.17.20
 ```
 
-## 八、验证清单
+## 八、Redis 与 Nacos（既有，转 systemd 托管）
+
+两者原先为手工启动（非 systemd），服务器重启后不会自启（2026-11-29 实际发生：Redis / Nacos 未起，授权中心与网关启动失败）。
+现统一由 systemd 托管并 enable，一键脚本 `/opt/packages/mw-existing.sh`（幂等，会短暂重启两者）：
+
+```bash
+bash /opt/packages/mw-existing.sh
+# 期望：redis / nacos 均 active + enabled；6379 PONG；http://127.0.0.1:8848/nacos/ 返回 200
+```
+
+### 8.1 Redis 6.2.21（6379，/opt/redis/redis-6）
+
+在用的是 `redis-6`（redis-7 为 127.0.0.1:6479 的实验实例，不用）。配置 `/opt/redis/redis-6/redis.conf`：
+`bind 0.0.0.0`、`requirepass abcd@123456`、AOF 开启（`appendonly-6.aof`）、`daemonize yes`。
+
+`/etc/systemd/system/redis.service`：
+
+```ini
+[Unit]
+Description=Redis 6.2.21 (/opt/redis/redis-6, port 6379)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/redis/redis-6
+# 配置文件中 daemonize yes，交给 systemd 托管时改为前台运行
+ExecStart=/opt/redis/redis-6/bin/redis-server /opt/redis/redis-6/redis.conf --daemonize no
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+```
+
+手工运维：`/opt/redis/redis-6/bin/redis-cli -a abcd@123456 ping`；日志 `/opt/redis/redis-6/log/redis_6379.log`。
+
+### 8.2 Nacos（8848 / gRPC 9848，/opt/nacos）
+
+必须用 **JDK 17**（`/opt/jdk/jdk-17.0.12`）。`bin/startup.sh` 是 JDK 8 风格脚本：用 `sh` 执行会因 `[[: not found`
+退回 JDK 8 参数（`-Djava.ext.dirs`、CMS），在 JDK 17 下报 "Could not create the Java Virtual Machine"；
+手工启动须 `JAVA_HOME=/opt/jdk/jdk-17.0.12 bash startup.sh -m standalone`。
+systemd 版直接前台运行 Java，参数与该脚本在 JDK 17 下的展开结果一致（堆 512m，适配 3.8G 内存）。
+
+`/etc/systemd/system/nacos.service`：
+
+```ini
+[Unit]
+Description=Nacos Server (standalone, /opt/nacos, JDK 17)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/nacos/bin
+Environment=JAVA_HOME=/opt/jdk/jdk-17.0.12
+Environment=MODE=standalone
+ExecStart=/opt/jdk/jdk-17.0.12/bin/java -Xms512m -Xmx512m -Xmn256m -Dnacos.standalone=true -Dnacos.member.list= -Xlog:gc*:file=/opt/nacos/logs/nacos_gc.log:time,tags:filecount=10,filesize=100m --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED -Dnacos.deployment.type=merged -Dloader.path=/opt/nacos/plugins,/opt/nacos/plugins/health,/opt/nacos/plugins/cmdb,/opt/nacos/plugins/selector -Dnacos.home=/opt/nacos -jar /opt/nacos/target/nacos-server.jar --spring.config.additional-location=file:/opt/nacos/conf/ --logging.config=/opt/nacos/conf/nacos-logback.xml --server.max-http-request-header-size=524288 nacos.nacos
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target
+```
+
+日志 `/opt/nacos/logs/`；管理平台 http://172.16.75.105:8080/。
+
+## 九、验证清单
 
 | 检查 | 命令 | 期望 |
 | --- | --- | --- |
+| Redis | `systemctl is-active redis`；`redis-cli -a abcd@123456 ping` | active / PONG |
+| Nacos | `systemctl is-active nacos`；`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8848/nacos/` | active / 200 |
 | MinIO 健康 | `curl http://172.16.75.105:9000/minio/health/live` | 200 |
 | MinIO 账号 | boto3 `list_buckets`（root/12345678） | 返回桶列表 |
 | MinIO 版本 | `/opt/minio/minio --version` | RELEASE.2025-10-15T17-29-55Z |
@@ -344,7 +416,7 @@ bash /opt/packages/mw-elk.sh verify
 | RocketMQ 注册 | `mqadmin clusterList -n 127.0.0.1:9876` | broker-a 在线 |
 | 内存 | `free -h` | 常驻集 available ≥ 1G |
 
-## 九、踩坑记录
+## 十、踩坑记录
 
 | 现象 | 根因 | 修复 |
 | --- | --- | --- |
@@ -360,8 +432,11 @@ bash /opt/packages/mw-elk.sh verify
 | GitHub 源码包慢 | 跨境链路 | gh-proxy 加速 + 官方包 sha256 比对 |
 | Dashboard 8080 冲突 | Nacos 3.x 管理平台占 8080 | Dashboard 改 8180 |
 | 日志索引 yellow | 单节点 ES 副本未分配 | 索引模板 `service-logs` 设 replicas=0 |
+| 服务器重启后 Kibana `failed`，日志 `ENOENT /var/run/kibana/kibana.pid`，反复重启后 "Start request repeated too quickly" | `/var/run` 是 tmpfs，重启清空；unit 缺 RuntimeDirectory，且默认 StartLimit 在 ES 未就绪时被打满 | unit 加 `RuntimeDirectory=kibana` + `StartLimitIntervalSec=0` + `RestartSec=10`；`systemctl reset-failed kibana && systemctl start kibana` |
+| 服务器重启后 Redis / Nacos 未运行，授权中心与网关启动失败 | 两者原为手工启动，非 systemd 服务，重启后不会自启 | `bash /opt/packages/mw-existing.sh` 转 systemd 托管并 enable（2026-11-29 已完成） |
+| Nacos `startup.sh` 报 "Could not create the Java Virtual Machine"（`-Djava.ext.dirs is not supported`） | 用 `sh` 执行导致 `[[: not found`，退回 JDK 8 参数，而 JAVA_HOME 为 JDK 17 | `bash` 执行且 `JAVA_HOME=/opt/jdk/jdk-17.0.12`；日常直接用 `systemctl start nacos` |
 
-## 十、内存预算与常驻策略
+## 十一、内存预算与常驻策略
 
 | 服务 | 常驻内存约 | 常驻 |
 | --- | --- | --- |
@@ -376,8 +451,10 @@ bash /opt/packages/mw-elk.sh verify
 
 ELK 全栈常驻后实测 available ≈ 1.2G；再启 RocketMQ 三服务会逼近红线，建议先停 Kibana 或 Logstash 再启 RocketMQ。
 
-## 十一、重装 / 卸载提示
+## 十二、重装 / 卸载提示
+
+- 既有 Redis / Nacos 重新接管或重建 unit：`bash /opt/packages/mw-existing.sh`。
 
 - 重装单件：`bash /opt/packages/mw-install.sh <minio|mongo|rocketmq|es>`；ELK 扩展：`bash /opt/packages/mw-elk.sh <kibana|logstash|filebeat>`（脚本幂等：已存在的目录跳过解压）。
 - 卸载某件：`systemctl disable --now <服务>` 后删除对应 `/opt/` 目录与 `/etc/systemd/system/<服务>.service`；ES 另需清理 `/etc/sysconfig/elasticsearch`、`/var/{log,lib}/elasticsearch`。
-- 安装包与日志保留在 `/opt/packages/`；磁盘紧张时可清理 `*.zip/*.tgz/*.rpm`（重装需重新下载）。
+- 安装包与日志保留在 `/opt/packages/`；rpm 原始包（ES/Kibana/Logstash/Filebeat）与解包中间目录 `/opt/elk/*-rpm` 已于 2026-11-30 清理（重装需重新 `download`），zip/tgz 包（MongoDB/RocketMQ/MinIO 源码等）仍保留。

@@ -1,5 +1,6 @@
 package com.example.portal.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -35,6 +36,7 @@ public class PortalAnnouncement extends BaseEntity {
 
     private LocalDateTime publishTime;
 
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime expireTime;
 
     @TableField(exist = false)

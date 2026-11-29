@@ -63,7 +63,9 @@ public class AppService {
         List<PortalApp> apps = appMapper.selectList(new LambdaQueryWrapper<PortalApp>()
                 .eq(PortalApp::getStatus, 1)
                 .eq(PortalApp::getVisible, 1)
-                .like(StringUtils.hasText(keyword), PortalApp::getAppName, keyword)
+                .and(StringUtils.hasText(keyword), wrapper -> wrapper
+                        .like(PortalApp::getAppName, keyword)
+                        .or().like(PortalApp::getDescription, keyword))
                 .eq(StringUtils.hasText(category), PortalApp::getCategory, category)
                 .orderByAsc(PortalApp::getSort)
                 .orderByDesc(PortalApp::getId));
@@ -80,14 +82,15 @@ public class AppService {
         return app;
     }
 
-    public PageResult<PortalApp> adminPage(long page, long size, String keyword) {
+    public PageResult<PortalApp> adminPage(long page, long size, String keyword, Integer status) {
         Page<PortalApp> result = appMapper.selectPage(
                 new Page<>(page, size),
                 new LambdaQueryWrapper<PortalApp>()
-                        .like(StringUtils.hasText(keyword), PortalApp::getAppName, keyword)
-                        .or(StringUtils.hasText(keyword), wrapper -> wrapper
-                                .like(PortalApp::getAppCode, keyword)
-                                .like(PortalApp::getAppKey, keyword))
+                        .eq(status != null, PortalApp::getStatus, status)
+                        .and(StringUtils.hasText(keyword), wrapper -> wrapper
+                                .like(PortalApp::getAppName, keyword)
+                                .or().like(PortalApp::getAppCode, keyword)
+                                .or().like(PortalApp::getAppKey, keyword))
                         .orderByAsc(PortalApp::getSort)
                         .orderByDesc(PortalApp::getId));
         return PageResult.from(result);
@@ -215,6 +218,10 @@ public class AppService {
             recent.setVisitCount(defaultValue(recent.getVisitCount(), 0L) + 1);
             recent.setLastVisitTime(java.time.LocalDateTime.now());
             recentMapper.updateById(recent);
+        }
+
+        if (app.getSsoEnabled() == null || app.getSsoEnabled() != 1) {
+            return new VisitResponse(app.getUrl(), "", 0);
         }
 
         String ticket = UUID.randomUUID().toString().replace("-", "");

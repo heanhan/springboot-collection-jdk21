@@ -19,7 +19,7 @@
 | OAuth2 | 手写标准端点（RFC 6749） | 不依赖已 EOL 的 spring-security-oauth2，也不引入 Spring Authorization Server |
 | JWT | jjwt 0.12.5，RS256（RSA 2048） | 授权中心持私钥签发，资源服务器持公钥（JWK）离线验签 |
 | ORM | Spring Data JPA / Hibernate 6.2 | 雪花 ID（`SnowflakeIdGenerator`，`@GenericGenerator(type=...)`） |
-| 数据库 | MySQL（mysql-connector-j） | 8 张表，schema.sql + data.sql 初始化 |
+| 数据库 | MySQL（mysql-connector-j） | 9 张表，schema.sql + data.sql 初始化 |
 | 缓存 | Redis（Lettuce） | 双 Token 存储 / 黑名单 / 授权码 / 验证码 / 失败计数 / 用户信息缓存 |
 | 注册与配置 | Nacos Discovery + Config（spring-cloud-alibaba 2025.0.0.0） | `springboot-jdk21` 命名空间；服务名 `oauth-auth-service` |
 | Web 容器 | Undertow | 排除 Tomcat |
@@ -67,12 +67,13 @@ src/main/java/com/example/oauth/
 │                                # SnowflakeIdGenerator、SwaggerConfig（OpenAPI）
 ├── controller/                  # /auth 认证、/admin/** RBAC 与客户端管理、/user/profile、JWK 端点
 ├── dto/ vo/                     # 出入参模型
-├── entity/ repository/          # JPA 实体（8 表）与仓储
+├── entity/ repository/          # JPA 实体（9 表）与仓储（含 OAuthApproval 授权记录）
 ├── oauth2/                      # 标准 OAuth2 端点（本次改造新增）
-│   ├── OAuthAuthorizeController # /oauth/authorize + /info + /approve（授权码入口/确认页信息/确认授权）
-│   ├── OAuthTokenController     # /oauth/token 统一令牌端点（三种 grant_type）
-│   ├── OAuthCodeService         # 授权码 Redis 存取（一次性，TTL 60s）
-│   ├── OAuthCodeInfo            # 授权码携带信息（userId/clientId/redirectUri/scope/PKCE）
+│   ├── OAuthAuthorizeController # /oauth/authorize + /info + /approve（授权码入口/确认页信息/确认授权，含授权记忆）
+│   ├── OAuthTokenController     # /oauth/token 统一令牌端点（三种 grant_type，含 openid 时发 id_token）
+│   ├── OidcController           # /.well-known/openid-configuration + /userinfo（OIDC 兼容层）
+│   ├── OAuthCodeService         # 授权码 Redis 存取（一次性原子消费，TTL 60s）
+│   ├── OAuthCodeInfo            # 授权码携带信息（userId/clientId/redirectUri/scope/PKCE/nonce）
 │   ├── OAuthTokenVO             # RFC 6749 标准令牌响应
 │   ├── OAuth2Exception / Handler# 局部 RFC 错误处理（@Order 最高优先级，不影响全局异常处理）
 │   └── OAuthProperties          # oauth.code-expire 配置
@@ -104,13 +105,14 @@ src/main/resources/
 | --- | --- | --- |
 | `oauth:access:{userId}:{jti}` | Access Token | access-expire |
 | `oauth:refresh:{userId}:{jti}` | Refresh Token | refresh-expire |
-| `oauth:blacklist:{token.hashCode()}` | "1" | 令牌剩余有效期 |
+| `oauth:blacklist:{sha256(token)}` | "1" | 令牌剩余有效期 |
 | `oauth:user:{userId}` | SecurityUser JSON | access-expire |
 | `oauth:client:{clientId}:{jti}` | 客户端令牌 | 客户端有效期 |
 | `oauth:code:{code}` | 授权码信息 JSON | oauth.code-expire（60s） |
 
 - **校验双保险**：JWT 验签 + Redis 存在性校验（支持服务端踢人/吊销）；登出时双 Token 均进黑名单。
-- **JWT Claims**：用户令牌含 `userId/username/nickname/roles/permissions/tokenType/jti/sub`；授权码模式签发的额外含 `client_id/scope`（刷新时保留）；客户端令牌含 `clientId/scopes/tokenType=client`。
+- **JWT Claims**：用户令牌含 `userId/username/nickname/roles/permissions/tokenType/jti/sub`，并统一含 `iss`（= `jwt.issuer`）；授权码模式签发的额外含 `client_id/scope/aud`（aud=client_id，刷新时保留）；客户端令牌含 `clientId/scopes/tokenType=client` 与 `iss/aud`。
+- **ID Token**（OIDC）：授权范围含 `openid` 时额外签发，同一 RS256 密钥签名、header 带 `kid`，claims 为 `iss/sub(=userId 字符串)/aud/azp/nonce/name/preferred_username/scope/tokenType=id`，有效期与 Access Token 一致。
 
 ### 2. OAuth2.0 三种授权模式（/oauth/token）
 
@@ -119,8 +121,8 @@ src/main/resources/
 
 | grant_type | 流程 | 关键点 |
 | --- | --- | --- |
-| `authorization_code` | 浏览器授权拿 code → 后端换双 Token | code 一次性（换取即删）、60s 过期、redirect_uri 精确匹配、可选 PKCE S256 |
-| `refresh_token` | 刷新令牌旋转续期 | 旧刷新令牌进黑名单，返回全新双 Token |
+| `authorization_code` | 浏览器授权拿 code → 后端换双 Token | code 一次性（换取即删）、60s 过期、redirect_uri 精确匹配、可选 PKCE S256；scope 含 openid 时额外返回 `id_token` |
+| `refresh_token` | 刷新令牌旋转续期 | 旧刷新令牌进黑名单，返回全新双 Token；原范围含 openid 时附带新 `id_token` |
 | `client_credentials` | client_id + client_secret 换机器令牌 | 无刷新令牌，有效期取客户端 accessTokenValidity |
 
 客户端是否可用某模式由 `oauth_client.grant_types`（逗号分隔）控制；`authenticateClient` 统一校验凭证/状态/模式。
@@ -128,17 +130,23 @@ src/main/resources/
 ### 3. 授权码 + SSO 时序
 
 ```
-外部系统 ──302──▶ GET /oauth/authorize?response_type=code&client_id=..&redirect_uri=..&scope=..&state=..
+外部系统 ──302──▶ GET /oauth/authorize?response_type=code&client_id=..&redirect_uri=..&scope=..&state=..[&nonce=..]
 授权中心：未登录 → /sso-login.html → POST /sso/login（会话）→ 跳回 authorize
-        已登录 → /sso-consent.html（fetch /oauth/authorize/info 渲染客户端与权限）
-        用户确认 → POST /oauth/authorize/approve → 生成 code（Redis）→ 返回 redirectUrl
+        已登录且首次/范围扩大 → /sso-consent.html（fetch /oauth/authorize/info 渲染客户端与权限）→ approve
+        已登录且已授权过（授权记忆）→ 直接签发 code 并 302 回客户端（不弹同意页）
 外部系统回调收到 code+state → 后端 POST /oauth/token 换双 Token → JWK 验签建立本地会话
 ```
 
 - 校验顺序：client_id / redirect_uri 失败**直接报错不重定向**（RFC 4.1.2.1）；其余错误重定向回客户端携带 error；
 - 拒绝授权返回 `error=access_denied`；`state` 全程透传；
 - PKCE：authorize 携带 `code_challenge`（仅 S256），换令牌必须提供匹配的 `code_verifier`，校验失败授权码同样作废；
-- `/sso/logout` 销毁会话；会话有效期内访问其他客户端 authorize 免登录（SSO）。
+- `/sso/logout` 销毁会话；会话有效期内访问其他客户端 authorize 免登录（SSO）；
+- **一次性凭证原子消费**：授权码与刷新令牌均为 Redis Lua 脚本一次完成「读取并删除」（`AtomicRedisOps`），并发重放只有一个请求成功，其余返回 `invalid_grant`；
+- **刷新令牌绑定客户端**：`refresh_token` 只能由签发它的客户端使用（令牌 `client_id` 须等于当前认证客户端），门户登录签发的无 `client_id` 令牌不能经 `/oauth/token` 刷新；
+- **CSRF 防护**（Chain 1 开启）：登录、登出、同意授权三类 POST 需携带 CSRF 令牌——服务端写入 `XSRF-TOKEN` Cookie（非 HttpOnly），页面以 `X-XSRF-TOKEN` 头或 `_csrf` 参数带回；认证成功时令牌重新生成；缺失或不匹配返回 403；
+- **黑名单键**：令牌的 SHA-256 十六进制摘要（非 `hashCode`，避免碰撞误判）；
+- **同意页授权记忆**（`oauth_approval` 表）：用户同意后按（用户，客户端）记录授权范围；再次授权且范围未扩大时直接发码回跳，不再弹同意页（记录取并集，跨 SSO 会话持久）；`prompt=consent` 可强制弹确认页；
+- **OIDC 兼容层**：`/.well-known/openid-configuration` 返回服务元数据（各端点 = `jwt.issuer` + 固定路径）；`/userinfo` 以 Bearer access token 返回 `sub/preferred_username/name/picture/email/phone/roles/permissions`；`openid/profile/email` 为保留 scope，无需客户端注册即可请求；`nonce` 随授权码透传写入 id_token（详见 INTEGRATION.md 第七章）。
 
 ### 4. RBAC 与动态 URL 鉴权
 
@@ -176,11 +184,13 @@ src/main/resources/
 | --- | --- | --- | --- |
 | `/oauth/authorize` | GET | 授权码入口（Chain 1 会话） | 浏览器会话 |
 | `/oauth/authorize/info` | GET | 授权确认页信息（clientName/scopes/当前用户） | 浏览器会话 |
-| `/oauth/authorize/approve` | POST | 确认/拒绝授权，返回 redirectUrl | 浏览器会话 |
+| `/oauth/authorize/approve` | POST | 确认/拒绝授权，返回 redirectUrl | 浏览器会话 + CSRF |
 | `/oauth/token` | POST | 统一令牌端点（三种 grant_type，表单） | 客户端凭证 |
+| `/.well-known/openid-configuration` | GET | OIDC Discovery（服务元数据，端点地址均基于 jwt.issuer） | 否 |
+| `/userinfo` | GET | OIDC UserInfo（标准声明 + roles/permissions） | 是（Bearer access token） |
 | `/oauth/token_key`、`/.well-known/jwks.json` | GET | JWK 公钥集合（资源服务器验签） | 否 |
-| `/sso/login` | POST | SSO 表单登录（Security 处理，跳回原请求） | 否 |
-| `/sso/logout` | POST | SSO 登出（销毁会话） | 否 |
+| `/sso/login` | POST | SSO 表单登录（Security 处理，跳回原请求） | 否（需 CSRF 令牌） |
+| `/sso/logout` | POST | SSO 登出（销毁会话） | 否（需 CSRF 令牌） |
 | `/sso-login.html`、`/sso-consent.html` | GET | SSO 登录页 / 授权确认页 | 否 |
 
 ### 管理（/admin，需对应权限）与个人（/user/profile）
@@ -199,7 +209,7 @@ src/main/resources/
 
 ---
 
-## 六、数据库设计（8 表）
+## 六、数据库设计（9 表）
 
 | 表 | 说明 | 关键字段 |
 | --- | --- | --- |
@@ -209,6 +219,7 @@ src/main/resources/
 | `sys_menu` | 菜单树 | parent_id、path、component、sort |
 | `sys_user_role` / `sys_role_permission` / `sys_role_menu` | 多对多关联 | — |
 | `oauth_client` | OAuth 客户端 | client_id（唯一）、client_secret（BCrypt）、scopes、grant_types、**redirect_uris**、access_token_validity、status |
+| `oauth_approval` | 用户授权记录（同意页记忆） | **唯一键 (user_id, client_id)**、scopes（空格分隔）、create_time、update_time |
 
 - 主键：雪花 ID（`SnowflakeIdGenerator`，Hibernate 6 `@GenericGenerator(type=...)`）；
 - 初始化：`spring.sql.init`（dev `mode: always` 每次启动重建 + 种子数据；生产默认 `never`，手动执行脚本）。
@@ -248,7 +259,10 @@ spring:
 | `oauth-auth-service.yml` | 9000 端口、Undertow、JPA、SQL 脚本位置、JWT、安全白名单、验证码与登录锁定 |
 | `oauth-auth-service-dev.yml` | MySQL / Redis、Hikari、开发环境 SQL 初始化 |
 
-业务配置示例：`jwt.access-expire`、`security.ignore.urls`、`security.captcha.enabled`、`oauth.code-expire`。
+业务配置示例：`jwt.access-expire`、`jwt.issuer`、`security.ignore.urls`、`security.captcha.enabled`、`oauth.code-expire`。
+**`jwt.issuer` 重要求**：它同时是 JWT 的 `iss` claim 与 OIDC discovery 的基地址（各端点 = issuer + 固定路径），
+必须填**第三方实际可达的授权中心基地址**（直连如 `http://172.16.75.105:9000`，走网关则需含路由前缀）；
+代码默认 `http://localhost:9000`，仅适用于本机开发。标准 OIDC 客户端会校验 id_token 的 `iss` 与自己配置的 issuer 一致，填错会导致登录失败。
 MySQL 与 Redis 均指向 `172.16.75.105`（Boot 3.x 前缀 `spring.data.redis`）；本地不再保留 `application-dev.yml`。
 启动必须能访问 Nacos；`refresh-enabled: true` 只支持动态刷新已绑定属性，数据源、路由等启动期配置变更后仍需重启。
 
@@ -283,33 +297,38 @@ curl -X POST http://localhost:9000/auth/login \
 # 客户端模式拿机器令牌（标准 RFC 响应）
 curl -X POST http://localhost:9000/oauth/token -u demo-client:admin123 -d 'grant_type=client_credentials'
 
-# JWK 公钥
+# JWK 公钥 / OIDC 服务元数据
 curl http://localhost:9000/.well-known/jwks.json
+curl http://localhost:9000/.well-known/openid-configuration
 
 # 授权码链路（浏览器访问，体验登录页 + 授权确认页）
 # http://localhost:9000/oauth/authorize?response_type=code&client_id=demo-client&redirect_uri=http%3A%2F%2F127.0.0.1%3A9100%2Flogin%2Foauth2%2Fcode%2Foauth-center&scope=read&state=test
 ```
 
-完整 17 项链路验证（含 PKCE、code 重放拒绝、刷新旋转、拒绝授权、SSO 登出）已在改造时全部通过。
+完整 17 项链路验证（含 PKCE、code 重放拒绝、刷新旋转、拒绝授权、SSO 登出）已在改造时全部通过；
+2026-11-29 安全加固（刷新绑定客户端、原子消费、SHA-256 黑名单、CSRF）后 13 项复验通过，含 8 路并发换码 / 6 路并发刷新均仅 1 次成功；
+2026-11-29 P0（OIDC 兼容层、iss/aud、授权记忆）验证 50 项通过（含授权记忆跳同意页与跨会话持久、prompt=consent 强制弹页、
+nonce 透传、userinfo 鉴权边界、无 openid 流程无 id_token 的回归），并用 Node 内置 crypto 从 jwks 取公钥完成 id_token 的 RS256 真实验签。
 
 ---
 
 ## 九、生产上线清单
 
 1. **固定 RSA 密钥**：`jwt.rsa.private-key/public-key` 配置固定值（OpenSSL 生成见 INTEGRATION.md 第三章），否则重启后全部令牌失效；
-2. **关闭 SQL 自动初始化**：`spring.sql.init.mode: never`，手动执行 schema/data 脚本并**修改默认密码**；
-3. **开启验证码**：`security.captcha.enabled: true`；
-4. **HTTPS**：对外暴露务必走 TLS（授权码与 Cookie 会话明文传输有风险）；
-5. **白名单收敛**：生产移除文档路径（/doc.html、/v3/api-docs/**、/swagger-ui/**）；
-6. **客户端管理**：为每个外部系统单独注册客户端，redirect_uris 精确到完整回调 URL，按需最小化 grant_types 与 scopes；
-7. dev 数据源/Redis 地址与凭据按环境替换（保持字面量约定，不用占位符）；
-8. **Nacos 配置**：Config 与 Discovery 的 `server-addr` / `namespace` / `group` 均按环境修改；远程 dev 配置提供数据源、Redis 与 SQL 初始化，启动期配置变更后需重启。
+2. **配置 `jwt.issuer`**：改为对外可达的授权中心基地址（影响 JWT `iss` 与 OIDC discovery 所有端点地址），否则第三方按 discovery 地址会访问到 `localhost`；
+3. **关闭 SQL 自动初始化**：`spring.sql.init.mode: never`，手动执行 schema/data 脚本并**修改默认密码**；
+4. **开启验证码**：`security.captcha.enabled: true`；
+5. **HTTPS**：对外暴露务必走 TLS（授权码与 Cookie 会话明文传输有风险）；
+6. **白名单收敛**：生产移除文档路径（/doc.html、/v3/api-docs/**、/swagger-ui/**）；
+7. **客户端管理**：为每个外部系统单独注册客户端，redirect_uris 精确到完整回调 URL，按需最小化 grant_types 与 scopes；
+8. dev 数据源/Redis 地址与凭据按环境替换（保持字面量约定，不用占位符）；
+9. **Nacos 配置**：Config 与 Discovery 的 `server-addr` / `namespace` / `group` 均按环境修改；远程 dev 配置提供数据源、Redis 与 SQL 初始化，启动期配置变更后需重启。
 
 ---
 
 ## 十、设计决策与约定
 
 - **手写 OAuth2 端点而非 Spring Authorization Server**：复用既有 RSA 双 Token + Redis 体系，避免双轨 Token 出口；协议行为对齐 RFC 6749（标准响应/错误格式、PKCE S256、state 透传）；
-- **未提供 OIDC discovery/userinfo**：外部客户端需显式配置 authorization-uri/token-uri，用户身份从 JWT claims 解析（见 INTEGRATION.md 第六章）；
+- **OIDC 只做 Core 子集**：已提供 discovery、id_token（含 nonce）、userinfo、RS256 + JWK，足够标准 OIDC 连接器完成登录；未实现动态注册、RP-initiated/back-channel 登出、`prompt=none`、form_post 等完整 OIDC 特性，如需金融级协议合规审计再评估切换到 spring-authorization-server（见 INTEGRATION.md 第七章）；
 - **代码风格**：JDK 8 语法习惯（普通类 + getter/setter，Lombok 辅助），构造器注入，中文注释；配置一律字面量；不写测试代码，以编译 + 启动 + 实际调用验证（AGENTS.md 约定）；
 - **异常处理分层**：oauth2 包局部 `@RestControllerAdvice`（`@Order` 最高优先级）输出 RFC 错误，其余接口沿用全局 `GlobalExceptionHandler` 的 ResultBody 格式。
