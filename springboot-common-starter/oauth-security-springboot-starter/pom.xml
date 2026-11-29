@@ -1,0 +1,48 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.example.common.starter</groupId>
+        <artifactId>springboot-common-starter</artifactId>
+        <version>1.0</version>
+    </parent>
+
+    <groupId>com.example.oauth.security.starter</groupId>
+    <artifactId>oauth-security-springboot-starter</artifactId>
+    <packaging>jar</packaging>
+
+    <name>oauth-security-springboot-starter</name>
+    <description>授权中心下游服务统一接入 starter：JWK 离线验签 + Redis 登录态校验 + 当前用户上下文（业务代码零 Security 配置）</description>
+
+    <dependencies>
+        <!-- 统一返回体 / 业务异常 / 错误码 -->
+        <dependency>
+            <groupId>com.example.common</groupId>
+            <artifactId>springboot-common</artifactId>
+        </dependency>
+
+        <!-- Security + OAuth2 资源服务器（NimbusJwtDecoder JWK 验签） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+
+        <!-- Web（@CurrentUser 参数解析器）；下游服务必为 Servlet Web 应用，optional 避免传递给非 Web 使用方 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- Redis 登录态二次校验（与授权中心共享 Redis 时启用）；无 Redis 场景自动降级为仅验签 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+</project>

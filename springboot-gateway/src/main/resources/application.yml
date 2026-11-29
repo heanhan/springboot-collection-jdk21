@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: portal-gateway
+  profiles:
+    active: dev
+  # 路由、鉴权、CORS 与限流配置均从 springboot-jdk21 命名空间加载。
+  config:
+    import:
+      - nacos:portal-gateway.yml
+      - nacos:portal-gateway-dev.yml
+  cloud:
+    nacos:
+      config:
+        server-addr: 172.16.75.105:8848
+        namespace: 843357a7-a777-432e-8177-4cd4b695b5fb
+        group: DEFAULT_GROUP
+        username: nacos
+        password: nacos
+        refresh-enabled: true
+      discovery:
+        server-addr: 172.16.75.105:8848
+        namespace: 843357a7-a777-432e-8177-4cd4b695b5fb
+        group: DEFAULT_GROUP
+        username: nacos
+        password: nacos
+        register-enabled: true

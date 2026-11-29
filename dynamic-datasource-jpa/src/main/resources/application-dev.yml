@@ -2,9 +2,13 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://172.16.75.105:3306/springboot-jpa?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
     druid:
       driver-class-name: com.mysql.cj.jdbc.Driver
       url: jdbc:mysql://172.16.75.105:3306/springboot-jpa?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      username: root
+      password: abcd@123456
       filter:
         config:
           enabled: false
@@ -34,6 +38,7 @@ spring:
     redis:
       host: 172.16.75.105
       port: 6379
+      password: abcd@123456
       database: 1
       timeout: 3000ms
       lettuce:

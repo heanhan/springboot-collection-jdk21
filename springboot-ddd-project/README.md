@@ -176,6 +176,18 @@ docker compose -f springboot-ddd-project/docker-compose.yml up -d
 默认配置面向本地学习环境，不要暴露公网。Flyway 自动建表，示例 SKU 为 `2000` / `2001`，默认仓库为 `1`。
 数据库为 `ddd_auth`、`ddd_user`、`ddd_product`、`ddd_inventory`、`ddd_order`、`ddd_payment`、`ddd_logistics`、`ddd_cart`。
 
+### 环境与账号速查
+
+| 依赖 / 账号 | 值 | 说明 |
+|---|---|---|
+| MySQL（docker-compose） | localhost:3306，`root / root` | 八个业务库自动创建 |
+| Redis（docker-compose） | localhost:6379，无密码 | RefreshToken / 黑名单 / 幂等租约 |
+| RocketMQ（docker-compose） | NameServer localhost:9876，未开 ACL | Broker 10911 |
+| 种子超管 | `admin / admin123` | ddd-auth-service Flyway V1 种子（BCrypt），登录 `POST :8081/auth/login` |
+| e2e 脚本账号 | 每次运行自动注册独立测试账号 | 无需手工准备 |
+
+> 也可改用虚拟机中间件（172.16.75.105 MySQL/Redis、172.16.75.106 RocketMQ），连接信息按字面量改各服务 `application.yml`。
+
 构建后按以下顺序在**各自终端**启动（每条命令持续运行）：
 
 ```bash

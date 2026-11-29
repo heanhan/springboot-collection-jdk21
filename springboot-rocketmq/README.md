@@ -19,6 +19,7 @@
 | rocketmq-client（starter 传递） | 5.3.0 | remoting 协议，**向下兼容 RocketMQ 4.9.x broker** |
 | RocketMQ broker（服务端） | 4.9.6 | 实际部署的消息服务器 |
 | NameServer | `172.16.75.106:9876` | 未开启 ACL |
+| NameServer 备用实例 | `172.16.75.105:9876` | 4.9.6 + Dashboard `http://172.16.75.105:8180/`（二进制安装）；**默认停止**，用前在服务器执行 `systemctl start rocketmq-nameserver rocketmq-broker rocketmq-dashboard`；切换时改 `application.yml` 的 name-server |
 | RocketMQ Dashboard | `http://172.16.75.106:8080` | 可视化观察消息与消费情况 |
 
 > **为什么客户端不锁定 4.9.6？**

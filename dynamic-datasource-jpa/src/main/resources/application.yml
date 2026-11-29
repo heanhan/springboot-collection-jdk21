@@ -6,8 +6,6 @@ server:
 spring:
   application:
     name: dynamic-datasource-jpa
-  config:
-    import: optional:file:./config/application-local.yml
   profiles:
     active: dev
   jpa:
@@ -23,7 +21,7 @@ spring:
 
 security:
   jwt:
-    secret: ""
+    secret: local-dev-jwt-secret-2026-please-change-before-production-64bytes
 
 app:
   token:
@@ -52,8 +50,8 @@ app:
     provisioner:
       host: 172.16.75.105
       port: 3306
-      username: ""
-      password: ""
+      username: root
+      password: abcd@123456
       create-user: true
     cluster-sync:
       enabled: false

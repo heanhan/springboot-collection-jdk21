@@ -110,10 +110,14 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
-        <!-- Nacos 服务注册发现（仅注册，不接配置中心；版本随根 pom spring-cloud-alibaba 2025.0.0.0 BOM） -->
+        <!-- Nacos 服务注册发现与配置中心（版本随根 pom spring-cloud-alibaba 2025.0.0.0 BOM） -->
         <dependency>
             <groupId>com.alibaba.cloud</groupId>
             <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
         </dependency>
 
         <!-- Lombok / FastJSON 继承自根 POM -->

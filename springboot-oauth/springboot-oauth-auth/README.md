@@ -21,7 +21,7 @@
 | ORM | Spring Data JPA / Hibernate 6.2 | 雪花 ID（`SnowflakeIdGenerator`，`@GenericGenerator(type=...)`） |
 | 数据库 | MySQL（mysql-connector-j） | 8 张表，schema.sql + data.sql 初始化 |
 | 缓存 | Redis（Lettuce） | 双 Token 存储 / 黑名单 / 授权码 / 验证码 / 失败计数 / 用户信息缓存 |
-| 注册中心 | Nacos（spring-cloud-alibaba 2025.0.0.0） | 仅注册发现，不接配置中心；服务名 oauth-auth-service |
+| 注册与配置 | Nacos Discovery + Config（spring-cloud-alibaba 2025.0.0.0） | `springboot-jdk21` 命名空间；服务名 `oauth-auth-service` |
 | Web 容器 | Undertow | 排除 Tomcat |
 | 文档 | knife4j 4.4.0 + springdoc 2.8.13 | `/doc.html`、`/v3/api-docs` |
 | 工具 | Lombok、MapStruct、Hutool、fastjson2 | 构造器注入，中文注释，代码语法保持 JDK 8 习惯 |
@@ -81,9 +81,8 @@ src/main/java/com/example/oauth/
 └── service/ + impl/             # TokenService（双 Token）、OAuthClientService、CaptchaService、
                                  # LoginAttemptService、UserService、RBAC 管理服务等
 src/main/resources/
-├── application.yml              # 端口/JPA/JWT/安全白名单/oauth 配置（全部字面量）
-├── application-dev.yml          # dev 数据源与 Redis（172.16.75.105）
-├── sql/schema.sql + data.sql    # 建表与种子数据（dev 每次启动重建）
+├── application.yml              # 应用名 / dev profile / Nacos Config 与 Discovery 引导（全部字面量）
+├── sql/schema.sql + data.sql    # 建表与种子数据（dev 通过 Nacos 配置每次启动重建）
 └── static/sso-login.html        # SSO 登录页；sso-consent.html 授权确认页
 ```
 
@@ -216,33 +215,42 @@ src/main/resources/
 
 ---
 
-## 七、配置说明（application.yml，全部字面量）
+## 七、配置说明（Nacos 配置中心，全部字面量）
+
+本地 `application.yml` 仅保留启动引导参数，通过 Spring Cloud Alibaba 2025.x 的 ConfigData 机制显式导入共享与 dev 配置：
 
 ```yaml
-server.port: 9000                  # Undertow
-jwt:
-  key-id: oauth-auth-rsa-key       # JWK kid
-  rsa.private-key / public-key:    # 留空启动自动生成（仅开发）；生产必须固定
-  access-expire: 1800              # Access Token 秒
-  refresh-expire: 604800           # Refresh Token 秒
-  token-prefix: "Bearer "
-  header: Authorization
-security:
-  ignore.urls:                     # Chain 2 白名单（/auth/login、/oauth/token、JWK、SSO 静态页、文档路径等）
-  blacklist.enabled: true
-  captcha.enabled: false           # 登录验证码开关
-  captcha.expire-seconds: 120
-  login.max-fail-count: 5          # 失败锁定
-  login.lock-minutes: 30
-oauth:
-  code-expire: 60                  # 授权码有效期（秒）
-spring.cloud.nacos.discovery:      # 仅注册发现，不接配置中心
-  server-addr: 172.16.75.105:8848  # 本地虚拟机 Nacos 3.x（gRPC 9848，管理平台 8080）
-  username / password: nacos       # 字面量
-  register-enabled: true
+spring:
+  application:
+    name: oauth-auth-service
+  profiles:
+    active: dev
+  config:
+    import:
+      - nacos:oauth-auth-service.yml
+      - nacos:oauth-auth-service-dev.yml
+  cloud:
+    nacos:
+      config:
+        server-addr: 172.16.75.105:8848
+        namespace: 843357a7-a777-432e-8177-4cd4b695b5fb
+        group: DEFAULT_GROUP
+        refresh-enabled: true
+      discovery:
+        server-addr: 172.16.75.105:8848
+        namespace: 843357a7-a777-432e-8177-4cd4b695b5fb
+        group: DEFAULT_GROUP
+        register-enabled: true
 ```
 
-dev 环境（application-dev.yml）：MySQL 与 Redis 均指向 `172.16.75.105`（Boot 3.x 前缀 `spring.data.redis`）。
+| Nacos data-id | 内容 |
+|---|---|
+| `oauth-auth-service.yml` | 9000 端口、Undertow、JPA、SQL 脚本位置、JWT、安全白名单、验证码与登录锁定 |
+| `oauth-auth-service-dev.yml` | MySQL / Redis、Hikari、开发环境 SQL 初始化 |
+
+业务配置示例：`jwt.access-expire`、`security.ignore.urls`、`security.captcha.enabled`、`oauth.code-expire`。
+MySQL 与 Redis 均指向 `172.16.75.105`（Boot 3.x 前缀 `spring.data.redis`）；本地不再保留 `application-dev.yml`。
+启动必须能访问 Nacos；`refresh-enabled: true` 只支持动态刷新已绑定属性，数据源、路由等启动期配置变更后仍需重启。
 
 ---
 
@@ -295,7 +303,7 @@ curl http://localhost:9000/.well-known/jwks.json
 5. **白名单收敛**：生产移除文档路径（/doc.html、/v3/api-docs/**、/swagger-ui/**）；
 6. **客户端管理**：为每个外部系统单独注册客户端，redirect_uris 精确到完整回调 URL，按需最小化 grant_types 与 scopes；
 7. dev 数据源/Redis 地址与凭据按环境替换（保持字面量约定，不用占位符）；
-8. **Nacos 地址**：`spring.cloud.nacos.discovery.server-addr` 按环境替换；不需要注册发现时可设 `register-enabled: false`。
+8. **Nacos 配置**：Config 与 Discovery 的 `server-addr` / `namespace` / `group` 均按环境修改；远程 dev 配置提供数据源、Redis 与 SQL 初始化，启动期配置变更后需重启。
 
 ---
 

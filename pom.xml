@@ -32,6 +32,8 @@
         <module>springboot-mybatis-plus</module>
         <module>springboot-ai</module>
         <module>springboot-ddd-project</module>
+        <module>springboot-portal</module>
+        <module>springboot-gateway</module>
 
     </modules>
 
@@ -63,7 +65,7 @@
 
         <!-- 缓存 / 消息中间件 -->
         <redisson.version>3.27.0</redisson.version>
-        <netty-resolver-dns.version>4.1.107.Final</netty-resolver-dns.version>
+        <netty-resolver-dns.version>4.1.135.Final</netty-resolver-dns.version>
         <rocketmq.version>2.3.0</rocketmq.version>
 
         <!-- 接口文档 -->
@@ -261,6 +263,11 @@
             <dependency>
                 <groupId>com.example.minio.starter</groupId>
                 <artifactId>mino-springboot-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.example.oauth.security.starter</groupId>
+                <artifactId>oauth-security-springboot-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

@@ -66,7 +66,7 @@
 
 ## 三、RSA 密钥配置
 
-`application.yml`：
+Nacos 配置 `oauth-auth-service.yml`：
 
 ```yaml
 jwt:
@@ -271,33 +271,67 @@ spring:
 
 ## 七、spring-cloud 集成
 
-### 1. 注册中心（Nacos，已内置）
+### 1. 注册中心与配置中心（Nacos，已内置）
 
-本服务已引入 `spring-cloud-starter-alibaba-nacos-discovery`（**仅注册发现，不接配置中心**），
+本服务已引入 `spring-cloud-starter-alibaba-nacos-discovery` 与 `spring-cloud-starter-alibaba-nacos-config`，
 版本随根 pom 的 spring-cloud 2025.0.0 / spring-cloud-alibaba 2025.0.0.0 BOM，与 Boot 3.5.x 对齐。
-启动后以 `oauth-auth-service` 注册到 Nacos（DEFAULT_GROUP / public），供网关与其他服务发现调用：
+本地引导配置将 Config 与 Discovery 都指向命名空间 `springboot-jdk21`
+（`843357a7-a777-432e-8177-4cd4b695b5fb`）和 `DEFAULT_GROUP`：
 
 ```yaml
 spring:
+  application:
+    name: oauth-auth-service
+  profiles:
+    active: dev
+  config:
+    import:
+      - nacos:oauth-auth-service.yml
+      - nacos:oauth-auth-service-dev.yml
   cloud:
     nacos:
+      config:
+        server-addr: 172.16.75.105:8848
+        namespace: 843357a7-a777-432e-8177-4cd4b695b5fb
+        group: DEFAULT_GROUP
+        refresh-enabled: true
       discovery:
-        server-addr: 172.16.75.105:8848   # 本地虚拟机 Nacos 3.x，gRPC 端口 9848
-        username: nacos
-        password: nacos
+        server-addr: 172.16.75.105:8848
+        namespace: 843357a7-a777-432e-8177-4cd4b695b5fb
+        group: DEFAULT_GROUP
         register-enabled: true
 ```
 
+`oauth-auth-service.yml` 保存共享业务配置，`oauth-auth-service-dev.yml` 保存 MySQL / Redis 与 dev SQL 初始化配置。
+data-id 显式写死，不使用 `${...}` 占位符，也不使用已废弃的 `bootstrap.yml`；远程修改后，启动期绑定配置需重启。
+
 > Nacos 3.x 服务端已移除 v1 查询 API，实例确认用管理平台（http://172.16.75.105:8080/）
-> 或 `GET /nacos/v3/admin/ns/instance/list?serviceName=oauth-auth-service`。
+> 或 `GET /nacos/v3/admin/ns/instance/list?serviceName=oauth-auth-service&namespaceId=843357a7-a777-432e-8177-4cd4b695b5fb`。
 
-### 2. 网关统一鉴权（Spring Cloud Gateway）
+### 2. 网关统一鉴权 + 下游 starter（已落地）
 
-推荐模式：**网关做「验签 + 粗粒度放行」，下游资源服务做「细粒度权限」**。
+模式：**网关做「验签 + 粗粒度放行」，下游服务用公共 starter 自行验签取用户**，两侧均可配置开关，有/无网关两种形态均可工作。
 
-- 网关引入 `spring-boot-starter-oauth2-resource-server`，配置本中心 `jwk-set-uri` 完成 RS256 验签；
-- 网关只校验令牌有效性并透传 `Authorization` 头，或将解析出的 `userId/permissions` 放入自定义请求头下传；
-- 各下游服务再按 `permissions` 做 `@PreAuthorize` 方法级鉴权。
+```
+有网关：客户端 → springboot-gateway（AuthGlobalFilter：白名单 + 剥离伪造用户头 + JWK 验签）
+                → 下游服务（oauth-security-springboot-starter：JWK 验签 + Redis 登录态校验 → OAuthUser）
+无网关：客户端 → 下游服务（starter 直接基于本中心公钥验签）
+```
+
+**网关侧（springboot-gateway，`gateway.auth` 配置块）**：
+
+- `AuthGlobalFilter` 用 `NimbusReactiveJwtDecoder` 基于本中心 `jwk-uri` 做 RS256 离线验签 + `tokenType=access` 校验，失败直接 401 JSON，不进入路由；
+- **无条件剥离客户端传入的 `X-User-Id` / `X-Username` 头**（防伪造）；验签通过后透传 `Authorization` 并附加该两个信息头（仅日志用途，下游不信任）；
+- `gateway.auth.enabled=false` 时退化为纯路由（仍剥离伪造头），鉴权完全交给下游 starter；
+- 网关不做细粒度 URL 权限：粗粒度验签放行，细粒度由本中心动态鉴权与下游可选 `@PreAuthorize` 承担。
+
+**网关白名单约定（`gateway.auth.ignore-paths`，Ant 风格）**：
+
+- 本中心公开端点：`/auth/login|register|captcha|form-login|refresh|logout`、`/oauth/token`、`/oauth/token_key`、`/.well-known/**`；
+- **SSO 浏览器链路必须白名单**：`/oauth/authorize/**`、`/sso/**`、`/sso-login.html`、`/sso-consent.html`（无 JWT，走会话 Cookie）；
+- 下游服务自身的公开端点（如 `/portal/api/auth/login|refresh|logout|captcha`、`/portal/api/sso/exchange`）与 `/actuator/**`。
+
+**下游侧（公共 starter）**：引入 `oauth-security-springboot-starter` + 配置 `oauth.security.jwk-uri`，业务代码只通过 `UserContextHolder.get()` / `@CurrentUser OAuthUser user` 取当前用户，不写任何 Security 配置；`redis-check-enabled=true` 时校验 `oauth:access:{userId}:{jti}` 存在性，与本中心踢人/退出机制联动。接入三步与配置项表见 [starter README](../../springboot-common-starter/oauth-security-springboot-starter/README.md)，首个接入示例为 `springboot-portal`。
 
 细粒度 URL-权限映射已在本授权中心内以 `sys_permission(url/method/perm_code)` + `DynamicAuthorizationFilter` 落地，网关如需同款动态鉴权，可复用该规则表思路。
 

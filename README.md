@@ -37,37 +37,42 @@ mvn clean install -pl springboot-jpa -am -DskipTests
 java -jar springboot-jpa/target/springboot-jpa.jar
 ```
 
-> 外部中间件（MySQL / Redis / RocketMQ / MongoDB / ES / MinIO 等）需按各模块 `application-*.yml` 中的地址先行准备。
-> 本地开发公共中间件部署在虚拟机 `172.16.75.105`：MySQL `3306`、Redis `6379`、Nacos 3.x 服务端 `8848`（gRPC `9848`，管理平台 `http://172.16.75.105:8080/`），
-> 连接凭据见 `springboot-oauth/springboot-oauth-auth/src/main/resources/application-dev.yml`，详细说明见 [AGENTS.md 「本地中间件环境」](AGENTS.md)。
+> 外部中间件（MySQL / Redis / RocketMQ / MongoDB / ES / MinIO 等）需按各模块配置先行准备；未接入 Nacos 的模块查看 `application-*.yml`，门户 / OAuth / 网关链路查看对应 Nacos data-id。
+> 本地开发公共中间件部署在虚拟机 `172.16.75.105`：MySQL `3306`、Redis `6379`、Nacos 3.x 服务端 `8848`（gRPC `9848`，管理平台 `http://172.16.75.105:8080/`）、MinIO `9000`（`root / 12345678`）、MongoDB `27017`（`mongo-test / 123456`）、Elasticsearch 7.17.20 `9200`（`elastic / abcd@123456`）、Kibana `http://172.16.75.105:5601/`（中文界面，UI 登录同 ES 账号）、Logstash `5044` + Filebeat（服务日志落服务器 `/opt/logs/*.log` 自动采集入 ES）；RocketMQ 4.9.6（`9876`）+ Dashboard（`8180`）已装但**默认停止**（服务器 3.8G 内存不足以全部常驻），用前 `systemctl start rocketmq-nameserver rocketmq-broker rocketmq-dashboard`。安装布局与常驻策略详见 `AGENTS.md`「本地中间件环境」节。
+> 门户 / OAuth / 网关使用命名空间 `springboot-jdk21`（`843357a7-a777-432e-8177-4cd4b695b5fb`）与 `DEFAULT_GROUP`，配置边界见 [AGENTS.md「配置文件」](AGENTS.md#配置文件)。
 
 ---
 
 ## 二、模块总览
 
-| 模块 | 端口 | 专题 |
-|---|---|---|
-| springboot-common-starter | — | 公共组件与自定义 starter 集合（pom 聚合） |
-| springboot-jpa | 8388（context-path `/jpa`） | Spring Data JPA + Hibernate 6.2 + Druid |
-| springboot-mybatis-plus | 8989 | MyBatis-Plus 3.5.7 CRUD / 字段自动填充 |
-| springboot-mongodb | 8830 | MongoRepository + MongoTemplate |
-| springboot-mysql-sharding | 8080（默认） | MySQL 分库分表（JPA + Druid，示例骨架） |
-| dynamic-datasource-jpa | 8200 | 多租户动态数据源 + RBAC + JWT 双 Token |
-| dynamic-datasource-mybatis | 8210 | MyBatis 版动态数据源（骨架） |
-| redis-lettuce | 8830 | spring-data-redis + Lettuce 连接池 |
-| springboot-redisson | 8440 | Redisson 分布式锁 / 库存扣减 |
-| springboot-rocketmq | 11001 / 11002 | RocketMQ 生产 / 消费全场景 + 消息可靠性落库 |
-| springboot-elasticsearch | 9070 | ES 7.17.20（Repository / REST client / java client） |
-| springboot-minio | 8990 | MinIO 对象存储文件上传下载 |
-| springboot-oauth | 9000 | OAuth2 授权中心（授权码 SSO + 双 Token）+ Vue3 管理前端 |
-| springboot-active7 | 8890 | Activiti 7 请假工作流 + JWT + RBAC |
-| springboot-parameter | 9800 | Web 参数接收方式示例 |
-| springboot-validation | 9310 | Jakarta Validation 参数校验 |
-| Springboot-test | 8887 | 公共 starter（统一返回 / 全局异常）联调示例 |
-| any_position_start_file | — | 配置文件外置（WAR 部署场景），EnvironmentPostProcessor |
-| springboot-limit-interface | 8080（默认） | 接口限流（占位骨架） |
-| springboot-ai | 见下文 | AI 专题聚合（Spring AI / LangChain4j / AI Alibaba / AgentScope） |
-| springboot-ddd-project | 8081~8088 | DDD 电商微服务全链路（10 个子模块） |
+| 模块 | 端口 | 专题 | 模块文档 |
+|---|---|---|---|
+| springboot-common-starter | — | 公共组件与自定义 starter 集合（pom 聚合） | [README](springboot-common-starter/README.md) |
+| springboot-jpa | 8388（context-path `/jpa`） | Spring Data JPA + Hibernate 6.2 + Druid | [README](springboot-jpa/README.md) |
+| springboot-mybatis-plus | 8989 | MyBatis-Plus 3.5.7 CRUD / 字段自动填充 | [README](springboot-mybatis-plus/README.md) |
+| springboot-mongodb | 8830 | MongoRepository + MongoTemplate | [README](springboot-mongodb/README.md) |
+| springboot-mysql-sharding | 8080（默认） | MySQL 分库分表（JPA + Druid，示例骨架） | [README](springboot-mysql-sharding/README.md) |
+| dynamic-datasource-jpa | 8200 | 多租户动态数据源 + RBAC + JWT 双 Token | [README](dynamic-datasource-jpa/README.md) |
+| dynamic-datasource-mybatis | 8210 | MyBatis 版动态数据源（骨架） | [README](dynamic-datasource-mybatis/README.md) |
+| redis-lettuce | 8830 | spring-data-redis + Lettuce 连接池 | [README](redis-lettuce/README.md) |
+| springboot-redisson | 8440 | Redisson 分布式锁 / 库存扣减 | [README](springboot-redisson/README.md) |
+| springboot-rocketmq | 11001 / 11002 | RocketMQ 生产 / 消费全场景 + 消息可靠性落库 | [README](springboot-rocketmq/README.md) |
+| springboot-elasticsearch | 9070 | ES 7.17.20（Repository / REST client / java client） | [README](springboot-elasticsearch/README.md) |
+| springboot-minio | 8990 | MinIO 对象存储文件上传下载 | [README](springboot-minio/README.md) |
+| springboot-oauth | 9000 | OAuth2 授权中心（授权码 SSO + 双 Token）+ Vue3 管理前端 | [README](springboot-oauth/README.md) |
+| springboot-gateway | 8080 | Spring Cloud Gateway 统一入口、可配置统一鉴权（JWK 验签 + 白名单）、Nacos 负载均衡、CORS 与 Redis 限流 | [README](springboot-gateway/README.md) |
+| springboot-portal | 9100（context-path `/portal`） | 企业门户：应用接入、SSO、消息待办、收藏、审计与监控 | [README](springboot-portal/README.md) |
+| springboot-active7 | 8890 | Activiti 7 请假工作流 + JWT + RBAC | [README](springboot-active7/README.md) |
+| springboot-parameter | 9800 | Web 参数接收方式示例 | [README](springboot-parameter/README.md) |
+| springboot-validation | 9310 | Jakarta Validation 参数校验 | [README](springboot-validation/README.md) |
+| Springboot-test | 8887 | 公共 starter（统一返回 / 全局异常）联调示例 | [README](Springboot-test/README.md) |
+| any_position_start_file | — | 配置文件外置（WAR 部署场景），EnvironmentPostProcessor | [README](any_position_start_file/README.md) |
+| springboot-limit-interface | 8080（默认） | 接口限流（占位骨架） | [README](springboot-limit-interface/README.md) |
+| springboot-ai | 见下文 | AI 专题聚合（Spring AI / LangChain4j / AI Alibaba / AgentScope） | [README](springboot-ai/README.md) |
+| springboot-ddd-project | 8081~8088 | DDD 电商微服务全链路（10 个子模块） | [README](springboot-ddd-project/README.md) |
+
+> 每个模块的 README 均自包含：技术栈、中间件地址与账号、默认业务账号、初始化脚本、启动步骤与接口示例，新人可从零上手。
+> 跨模块公共文档在 [doc/](doc/README.md)：[中间件使用文档](doc/middleware-usage.md)（连接 / 账号 / 配置示例 / 验证）与[中间件部署文档](doc/middleware-deployment.md)（172.16.75.105 从零安装 / 重装 / 踩坑 / 常驻策略）。
 
 > 注意：`redis-lettuce` 与 `springboot-mongodb` 默认端口都是 8830，多个 AI 模块默认 8080，同时启动时需调整端口。
 
@@ -75,12 +80,13 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 
 ## 三、公共组件：springboot-common-starter
 
-所有业务模块复用的「地基」，含 6 个子模块：
+所有业务模块复用的「地基」，含 7 个子模块：
 
 | 子模块 | 内容 |
 |---|---|
 | **springboot-common** | 统一返回体 `ResultBody<T>`（code / message / result）、错误码枚举 `CommonEnum`（实现 `BaseErrorInfoInterface`）、业务异常 `BizException`、雪花 ID `Snowflake` |
 | **springboot-starter-web** | `ExpandWebStarterAutoConfiguration` 自动装配；`ResponseBodyHandler`（`ResponseBodyAdvice` 把 Controller 返回值统一包装为 `ResultBody`，已包装的跳过）；`GlobalExceptionHandler` / `ValidationExceptionHandle` 全局异常与参数校验异常处理；接口文档 knife4j 4.4.0 + springdoc 2.8.13（根 pom 覆盖传递版本，适配 Boot 3.5.16） |
+| **oauth-security-springboot-starter** | 下游微服务统一鉴权：JWK RS256 离线验签、Redis 登录态二次校验、`UserContextHolder` / `@CurrentUser` 当前用户上下文、可配置公开路径与整体开关，业务代码零 Security 配置。详见 [starter README](springboot-common-starter/oauth-security-springboot-starter/README.md) |
 | **auto-import-springboot-starter** | 自定义 starter 自动装配示例（`AutoConfiguration.imports`） |
 | **mino-springboot-starter** | MinIO starter：`MinioConfig` + `MinioUtil` + `FileInfo` |
 | **elasticsearch-springboot-starter** | ES starter（占位骨架） |
@@ -106,7 +112,7 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 - **多租户动态数据源**：`DynamicDataSource`（AbstractRoutingDataSource）+ `DataSourceAspect` 按租户切换；租户生命周期管理（创建 / 续期 / 销毁 / 供给任务重试）。
 - **安全**：Spring Security + JWT 双 Token（access/refresh），`TokenStore` 有内存与 Redis 两种实现，refresh token 防重放；RBAC 动态鉴权 `RbacAuthorizationManager`。
 - **集群一致性**：数据源变更经 Redis pub/sub 广播（`DataSourceChangePublisher/Listener`）；租户数据源健康检查与指标（Actuator）。
-- 本地私有配置放 `config/application-local.yml`（不入库），体现「敏感配置外置」约定。
+- 本地开发凭据直接写在 resources 下的 `application.yml` / `application-dev.yml`（项目约定：禁止 `config/application-local.yml` 外置配置形式）。
 
 ### dynamic-datasource-mybatis / springboot-mysql-sharding
 - 分别为 MyBatis 版动态数据源、分库分表的示例骨架，结构与其他模块一致，可按需扩展。
@@ -150,6 +156,15 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 ### springboot-oauth
 - `springboot-oauth-auth`（9000）：统一登录鉴权授权中心（Boot 3.5.16 统一栈）—— 标准 OAuth2.0 授权码模式 + SSO（登录页/授权确认页、PKCE S256）、`/oauth/token` 统一支持 authorization_code / refresh_token / client_credentials；RSA JWT（JWK 端点）、Redis 双 Token、验证码、登录失败锁定、RBAC 动态权限缓存、用户 / 角色 / 权限 / 菜单 / OAuth Client（含 redirect_uris）管理接口。模块详解见 [模块 README](springboot-oauth/springboot-oauth-auth/README.md)，接入说明见 [INTEGRATION.md](springboot-oauth/springboot-oauth-auth/INTEGRATION.md)。
 - 管理前端 `admin-web`：Vue 3 + TypeScript + Vite + Element Plus + Pinia（`npm run dev` / `npm run build`），**已迁出本仓库**，独立维护于 `/Users/zhaojh/FrontProjects/admin-web`，新人使用指南与默认账号见该目录下的 README.md。
+
+### springboot-portal / springboot-gateway
+- `springboot-portal`（9100，context-path `/portal`）：企业门户后端，使用 MyBatis-Plus + MySQL 管理应用、收藏、最近访问、公告、待办、访问日志与审计日志；提供工作台统计、应用排行、QPS、错误率、平均延迟和服务健康检查。
+- 登录、刷新、退出与当前用户统一代理 `springboot-oauth`，门户不保存用户名密码；Access Token 仅由前端保存在内存，Refresh Token 使用 HttpOnly + SameSite=Lax Cookie。
+- 应用访问生成 60 秒一次性 Redis SSO 票据，门户通过 `/portal/api/sso/exchange` 原子消费；ADMIN 角色可管理应用、公告并查看审计与监控。
+- `springboot-gateway`（8080）：Spring Cloud Gateway 统一入口，在 `springboot-jdk21` 命名空间通过 Nacos + LoadBalancer 发现并转发 `oauth-auth-service` 与 `portal-service`，保留 `/portal` context-path；提供全局 CORS、请求追踪 ID 与基于真实客户端 IP 的 Redis 限流。
+- **统一鉴权架构**：网关 `gateway.auth` 可配置验签（JWK 离线验签 + 白名单 + 剥离伪造 `X-User-*` 头，`enabled=false` 退化纯路由）；门户接入 `oauth-security-springboot-starter` 自行验签取用户（`UserContextHolder` / `@CurrentUser`），不自写 Security 配置，有/无网关两种形态均可工作，详见 [INTEGRATION.md 第七章](springboot-oauth/springboot-oauth-auth/INTEGRATION.md)。
+- 前端独立维护于 `/Users/zhaojh/FrontProjects/portal-web`，技术栈为 Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router + Axios + ECharts。
+- 数据库脚本位于 `springboot-portal/src/main/resources/sql/`；三个服务本地仅保留 Nacos 引导配置，业务配置发布到 `springboot-jdk21` 命名空间：共享配置为 `oauth-auth-service.yml` / `portal-service.yml` / `portal-gateway.yml`，dev 配置为对应 `-dev.yml`，均属 `DEFAULT_GROUP`。远程配置修改后，数据源、路由等启动期绑定项需要重启。
 
 ### springboot-active7
 - Activiti 7.1.0.M6 请假流程 Demo：流程部署 / 发起 / 审批 / 驳回，年假余额与流水（`LeaveBalance/LeaveRecord`），监听器 `LeaveEndListener`；Spring Security + JWT + RBAC；自带演示数据初始化与前端页面。详见 [模块 README](springboot-active7/README.md)。
@@ -228,7 +243,7 @@ interfaces → application → domain ← infrastructure
 1. **分层结构**：`controller → service（接口）→ service/impl → dao / mapper / repository`，实体放 `entity`（或 DDD 的 po），出入参模型放 `model/dto`、`model/vo`。
 2. **统一返回**：Controller 返回 `ResultBody.success(...)`；业务错误抛 `BizException`（错误码枚举实现 `BaseErrorInfoInterface`），由全局异常处理器兜底。
 3. **依赖注入**：字段注入 `@Resource`（jakarta 命名空间）；Lombok `@Data` / `@Slf4j` 简化样板代码。
-4. **配置**：`application.yml` 只放端口 / 应用名 / `profiles.active`，环境差异放 `application-dev.yml` / `application-prod.yml`；**配置值一律写字面量，禁止 `${...}` 占位符**。
+4. **配置**：未接入 Nacos 的模块用 `application.yml` / `application-dev.yml` / `application-prod.yml`；门户 / OAuth / 网关本地仅保留 Nacos 引导，业务配置通过显式 `spring.config.import` 从 `springboot-jdk21` 命名空间加载。**配置值一律写字面量，禁止 `${...}` 占位符**。
 5. **命名后缀**：`XxxApplication`、`XxxController`、`XxxService` / `XxxServiceImpl`、`XxxDao` / `XxxMapper` / `XxxRepository`、`XxxVo` / `XxxDto`（DDD 模块用 `DTO` / `PO` / `Command` / `Assembler` / `Converter`）。
 6. **注释**：中文注释，类头 Javadoc，关键版本选型决策直接写在 pom 注释里（如 rocketmq starter 与 broker 的兼容性说明）。
 7. **打包**：可执行模块配置 spring-boot-maven-plugin `repackage` + 显式 `mainClass` + `finalName`；WAR 模块（any_position_start_file）用 `ServletInitializer`。

@@ -1,0 +1,24 @@
+package com.example.portal.controller;
+
+import com.example.common.result.ResultBody;
+import com.example.portal.model.vo.DashboardView;
+import com.example.portal.service.DashboardService;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api")
+public class DashboardController {
+
+    private final DashboardService dashboardService;
+
+    public DashboardController(DashboardService dashboardService) {
+        this.dashboardService = dashboardService;
+    }
+
+    @GetMapping("/dashboard")
+    public ResultBody<DashboardView> dashboard() {
+        return ResultBody.success(dashboardService.dashboard());
+    }
+}

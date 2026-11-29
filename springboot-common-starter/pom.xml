@@ -20,6 +20,7 @@
         <module>mino-springboot-starter</module>
         <module>elasticsearch-springboot-starter</module>
         <module>generator-mybatis-common</module>
+        <module>oauth-security-springboot-starter</module>
     </modules>
 
 </project>

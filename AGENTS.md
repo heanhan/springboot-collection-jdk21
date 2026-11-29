@@ -46,8 +46,10 @@
 - 禁止环境变量插值、配置属性引用和带默认值的占位符，例如 `${MYSQL_USERNAME:root}`。
 - 配置项直接填写明确的实际值，不使用占位符间接读取配置。
 - 新增或修改配置后，搜索 `${`，确保没有引入新的占位符。
-- 敏感凭据不得提交到 Git；需要保密时使用未纳入版本控制的本地配置或部署平台的密钥管理能力，不在配置文件中使用 `${...}` 占位符（参考 `dynamic-datasource-jpa/config/application-local.yml`）。
-- `application.yml` 只放端口、应用名、`spring.profiles.active` 等公共项；环境差异配置放 `application-dev.yml` / `application-prod.yml`。
+- 未接入 Nacos Config 的模块，配置（含本地开发凭据）直接写在模块 `src/main/resources` 下的 `application.yml` / `application-{profile}.yml` 里；**禁止 `config/application-local.yml` 这类工程外置配置文件**；不在配置文件中使用 `${...}` 占位符。生产凭据由部署平台密钥管理，不写入仓库。
+- 已接入 Nacos Config 的 `springboot-oauth/springboot-oauth-auth`、`springboot-portal`、`springboot-gateway` 使用本地最小引导文件加 `spring.config.import` 显式 data-id，这是项目唯一允许的 `spring.config.import` 例外；不使用 `bootstrap.yml`，不通过占位符拼接 data-id。
+- 上述三个模块的本地 `application.yml` 只放应用名、激活 profile、Nacos Config 引导参数和 Nacos Discovery 参数；业务公共配置与 dev 环境配置分别发布到 Nacos，禁止在本地重复保留已迁移的 `application-dev.yml` 覆盖远端值。
+- 其他模块的 `application.yml` 只放端口、应用名、`spring.profiles.active` 等公共项；环境差异配置放 `application-dev.yml` / `application-prod.yml`。
 - 各模块使用独立端口（见 README 模块总览表），避免同时启动冲突；需要路径隔离的模块配置 `server.servlet.context-path`。
 
 ## 本地中间件环境（开发用）
@@ -58,9 +60,25 @@
 | --- | --- | --- |
 | MySQL | `172.16.75.105:3306` | 业务数据库；oauth 模块使用 `oauth_auth` 库（连接串含 `createDatabaseIfNotExist=true` 自动建库） |
 | Redis | `172.16.75.105:6379` | 缓存 / 双 Token / 分布式锁等，默认 database 0 |
-| Nacos | 服务端 `172.16.75.105:8848`（gRPC `9848`）；管理平台 `http://172.16.75.105:8080/` | Nacos 3.x，服务注册发现；oauth-auth-service 已接入（仅注册，不接配置中心） |
+| Nacos | 服务端 `172.16.75.105:8848`（gRPC `9848`）；管理平台 `http://172.16.75.105:8080/` | Nacos 3.x，服务注册发现 + 配置中心；门户 / OAuth / 网关使用 `springboot-jdk21` 命名空间（`843357a7-a777-432e-8177-4cd4b695b5fb`）与 `DEFAULT_GROUP` |
+| MinIO | `172.16.75.105:9000` | 对象存储（S3 API）；账号 `root` / `12345678`；源码编译安装，常驻 |
+| MongoDB | `172.16.75.105:27017` | 7.0.14；认证库 `mongo-test`，账号 `mongo-test` / `123456`；常驻（项目 mongodb 模块当前连 `172.16.75.117`，本机为备用实例） |
+| Elasticsearch | `172.16.75.105:9200` | 7.17.20；账号 `elastic` / `abcd@123456`；常驻（项目 elasticsearch 模块当前连 `172.16.75.110`，本机为备用实例） |
+| Kibana | `http://172.16.75.105:5601/` | 7.17.20 中文界面；UI 登录 `elastic` / `abcd@123456`；常驻 |
+| Logstash | `172.16.75.105:5044`（beats 入口） | 7.17.20；管道 Filebeat → ES 索引 `service-logs-<日期>`；常驻 |
+| Filebeat | 采集服务器 `/opt/logs/*.log` | 7.17.20；服务日志落该目录即自动入链；常驻 |
+| RocketMQ | NameServer `172.16.75.105:9876`、Broker `10911`、Dashboard `http://172.16.75.105:8180/` | 4.9.6 + Dashboard 1.0.0，无 ACL；**按需启动**（项目 rocketmq 模块当前连 `172.16.75.106`，本机为备用实例） |
 
-- 连接账号与密码：MySQL / Redis 见 `springboot-oauth/springboot-oauth-auth/src/main/resources/application-dev.yml`（已按字面量约定写入）；Nacos 管理平台为安装默认账号。新增模块接入时直接复用该配置文件的连接信息，不另行记录凭据。
+### 中间件安装与常驻策略（172.16.75.105）
+
+- 服务器为 Debian 12 **aarch64**、2 核 / 3.8G 内存；中间件统一部署在 `/opt/` 下，systemd 管理；安装包与可复现安装脚本在 `/opt/packages/mw-install.sh`（子命令 `minio|mongo|rocketmq|es`）。
+- 安装方式：二进制包解压部署（MongoDB 用 ubuntu2204-arm64 包兼容 Debian 12；ES 用清华 yum 镜像 rpm 解包；RocketMQ 用官方 bin zip）；**MinIO 社区版官方已停发二进制，为源码编译安装**（Go 工具链在 `/opt/go`）。
+- 常驻服务：MySQL、Redis、Nacos、MinIO、MongoDB、Elasticsearch、Kibana、Logstash、Filebeat；**RocketMQ 三服务默认停止**（内存不足以全部常驻），需要时 `systemctl start rocketmq-nameserver rocketmq-broker rocketmq-dashboard`，用完 `systemctl stop` 释放内存。
+- ELK 扩展（Kibana/Logstash/Filebeat）安装脚本在 `/opt/packages/mw-elk.sh`；配置走 rpm 标准路径 `/etc/{kibana,logstash,filebeat}`，日志采集约定见 `doc/middleware-usage.md`。
+- 小内存适配：RocketMQ NameServer 堆 256m / Broker 堆 512m（JDK8 ARM 的 G1 需 `-XX:+UnlockExperimentalVMOptions`）；ES 堆 512m 且用 `/opt/jdk/jdk-17.0.12`（bundled JDK21 在本机 ARM 内核崩溃）；MongoDB WiredTiger 缓存 0.3G。
+- 服务器 DNS（172.16.75.2）间歇解析失败，关键镜像域名已固化到 `/etc/hosts`；下载优先华为云 / 清华镜像，GitHub 慢时用 gh-proxy 并与官方包 sha256 比对。
+
+- 连接账号与密码：MySQL / Redis 保存在上述命名空间的 `oauth-auth-service-dev.yml` / `portal-service-dev.yml` / `portal-gateway-dev.yml` 中；Nacos 管理平台为安装默认账号。新增模块接入时直接复用对应远程配置，不另行记录凭据。
 - Nacos 3.x 服务端已移除 v1 查询 API（返回 501）；确认服务实例用管理平台或 `GET /nacos/v3/admin/ns/instance/list?serviceName=<服务名>`。
 - 以上为本地开发环境信息；生产凭据仍遵守「配置文件」一节约定，不得写入文档或提交 Git。
 
@@ -74,3 +92,4 @@
 ## 文档
 
 - 项目整体知识文档维护在根 `README.md`；复杂模块自带模块级 `README.md` 与 `docs/` 学习文档（RocketMQ、Activiti7、DDD、AgentScope），新增重要机制时同步更新对应文档。
+- 跨模块公共文档在根 `doc/`：`middleware-usage.md`（中间件连接 / 账号 / 配置示例 / 验证）、`middleware-deployment.md`（服务器安装 / 重装 / 踩坑 / 常驻策略）与 `elk-guide.md`（ELK 新手学习指南）；中间件环境变化（新装 / 换地址 / 改账号）时同步更新这三份文档与本文「本地中间件环境」节。
