@@ -123,8 +123,10 @@ public class TravelKnowledgeService {
             String vectorText = chunk.getTitle() + "\n" + chunk.getContent();
             String contentHash = sha256(vectorText);
             if (vectorRepository.isUpToDate(chunk.getId(), contentHash)) {
+                log.debug("Vector up to date, skip embedding: chunkId={}", chunk.getId());
                 continue;
             }
+            log.debug("Embedding knowledge chunk: chunkId={}, title={}", chunk.getId(), chunk.getTitle());
             float[] embedding = embeddingService.embedDocument(vectorText);
             vectorRepository.upsert(chunk.getId(), contentHash, embedding);
             updatedCount++;
@@ -153,11 +155,14 @@ public class TravelKnowledgeService {
      * 先把问题转换为向量，再从 pgvector 取候选，最后从 MySQL 读取对应正文。
      */
     public KnowledgeSearchResponse search(KnowledgeSearchRequest request) {
+        long searchStartNanos = System.nanoTime();
         int topK = request.getTopK() > 0 ? request.getTopK() : defaultTopK;
         float[] queryEmbedding = embeddingService.embedQuery(request.getQuery());
         List<TravelVectorRepository.VectorMatch> matches =
                 vectorRepository.search(queryEmbedding, candidateLimit);
         if (matches.isEmpty()) {
+            log.info("Knowledge search empty: query={}, elapsedMs={}",
+                    request.getQuery(), elapsedMillis(searchStartNanos));
             return new KnowledgeSearchResponse(request.getQuery(), topK, new ArrayList<KnowledgeSearchResult>());
         }
 
@@ -176,19 +181,26 @@ public class TravelKnowledgeService {
             // pgvector 的 <=> 返回余弦距离，因此相似度等于 1 减距离。
             double similarity = 1.0D - match.getDistance();
             if (similarity < minSimilarity) {
+                log.debug("Candidate dropped by similarity: chunkId={}, similarity={}, minSimilarity={}",
+                        match.getChunkId(), String.format("%.4f", similarity), minSimilarity);
                 continue;
             }
             TravelKnowledgeChunk chunk = chunksById.get(match.getChunkId());
             if (chunk == null) {
+                log.warn("Vector candidate missing in MySQL: chunkId={}", match.getChunkId());
                 continue;
             }
 
             int sourceCount = sourceCounts.containsKey(chunk.getSource())
                     ? sourceCounts.get(chunk.getSource()) : 0;
             if (sourceCount >= MAX_CHUNKS_PER_SOURCE) {
+                log.debug("Candidate dropped by per-source limit: chunkId={}, source={}, limit={}",
+                        chunk.getId(), chunk.getSource(), MAX_CHUNKS_PER_SOURCE);
                 continue;
             }
             int score = (int) Math.round(Math.max(0.0D, Math.min(1.0D, similarity)) * 100.0D);
+            log.debug("Candidate accepted: chunkId={}, title={}, similarity={}, score={}",
+                    chunk.getId(), chunk.getTitle(), String.format("%.4f", similarity), score);
             results.add(new KnowledgeSearchResult(
                     chunk.getId(),
                     chunk.getTitle(),
@@ -201,7 +213,14 @@ public class TravelKnowledgeService {
             }
         }
 
+        log.info("Knowledge search done: query={}, topK={}, candidates={}, hits={}, elapsedMs={}",
+                request.getQuery(), topK, matches.size(), results.size(),
+                elapsedMillis(searchStartNanos));
         return new KnowledgeSearchResponse(request.getQuery(), topK, results);
+    }
+
+    private long elapsedMillis(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000L;
     }
 
     private List<TravelKnowledgeDocument> loadDocuments(String knowledgePattern) {

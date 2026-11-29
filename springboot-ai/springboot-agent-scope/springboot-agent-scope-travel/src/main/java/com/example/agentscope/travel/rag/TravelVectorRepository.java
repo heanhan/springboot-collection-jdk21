@@ -89,12 +89,16 @@ public class TravelVectorRepository {
                 + "WHERE model_name = ? "
                 + "ORDER BY distance ASC, chunk_id ASC "
                 + "LIMIT ?";
-        return jdbcTemplate.query(
+        long startNanos = System.nanoTime();
+        List<VectorMatch> matches = jdbcTemplate.query(
                 sql,
                 this::mapVectorMatch,
                 createVectorParameter(queryEmbedding),
                 modelName,
                 limit);
+        log.debug("pgvector search done: model={}, limit={}, matches={}, elapsedMs={}",
+                modelName, limit, matches.size(), (System.nanoTime() - startNanos) / 1_000_000L);
+        return matches;
     }
 
     private PGobject createVectorParameter(float[] embedding) {

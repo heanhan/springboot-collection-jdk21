@@ -42,3 +42,39 @@ travel:
       password: "postgres"
       min-similarity: 0.45
       candidate-limit: 20
+
+# 日志分级说明：
+# - INFO：请求链路关键节点（路由决策、知识命中数、各 Agent 调用耗时、模型 Token 用量）
+# - DEBUG：观测明细（模型输入摘要、完整提示词、检索候选相似度、Embedding/pgvector 耗时）
+# - TRACE：逐条完整消息内容，仅深度排查提示词问题时临时开启
+# 默认 INFO；需要观测智能体调用明细时，用 --spring.profiles.active=dev 启动（见文件末尾 dev 配置），
+# 或把下方对应包的级别临时改为 debug/trace。
+logging:
+  level:
+    root: info
+    com.example.agentscope.travel: info
+    com.example.agentscope.travel.observability: info
+    com.example.agentscope.travel.rag: info
+    # AgentScope 框架内部日志，排查框架行为时可降为 debug
+    io.agentscope: warn
+    org.springframework: warn
+    org.hibernate: warn
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{40} - %msg%n"
+
+---
+# 开发观测配置：java -jar app.jar --spring.profiles.active=dev
+# 开启后可看到：每次模型调用的输入摘要与 Token 用量、工具调用参数、
+# 路由/专家/指南完整提示词、RAG 候选相似度打分明细、Embedding 与向量检索耗时。
+spring:
+  config:
+    activate:
+      on-profile: dev
+logging:
+  level:
+    com.example.agentscope.travel: debug
+    com.example.agentscope.travel.observability: debug
+    com.example.agentscope.travel.rag: debug
+    io.agentscope: info
+    # 需要逐条完整消息时再打开：
+    # com.example.agentscope.travel.observability: trace

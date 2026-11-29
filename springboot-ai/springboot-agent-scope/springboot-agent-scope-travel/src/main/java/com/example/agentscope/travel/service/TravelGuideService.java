@@ -64,16 +64,22 @@ public class TravelGuideService {
     }
 
     public TravelChatResponse chat(TravelChatRequest request) {
+        long chatStartNanos = System.nanoTime();
         String sessionId = request.getSessionId();
+        log.info("Chat started: sessionId={}, messageLength={}",
+                sessionId, request.getMessage() == null ? 0 : request.getMessage().length());
         TravelRequestContext requestContext = runtimeContextFactory.createRequest(sessionId);
         RuntimeContext guideContext = runtimeContextFactory.forGuide(requestContext);
         String memoryContext = readLongTermMemory(guideContext);
+        log.debug("Long-term memory loaded: sessionId={}, requestId={}, memory={}",
+                sessionId, requestContext.getRequestId(), memoryContext);
         RuntimeContext routerContext = runtimeContextFactory.forRouter(requestContext);
         List<Msg> routeMessages = Collections.singletonList(
                 Msg.builder()
                         .role(MsgRole.USER)
                         .textContent(request.getMessage())
                         .build());
+        long routerStartNanos = System.nanoTime();
         Msg routeMessage = agents.getRouter()
                 .call(routeMessages, RouteDecision.class, routerContext)
                 .block(timeout);
@@ -83,12 +89,19 @@ public class TravelGuideService {
         String reason = Optional.ofNullable(decision.getReason())
                 .filter(value -> !value.isBlank())
                 .orElse(defaultReason(target));
+        log.info("Route decided: sessionId={}, requestId={}, target={}, elapsedMs={}, reason={}",
+                sessionId, requestContext.getRequestId(), target,
+                elapsedMillis(routerStartNanos), reason);
 
         // 只使用用户原问题检索，避免路由理由中的否定描述或专家类别造成误命中。
         KnowledgeSearchRequest retrievalRequest = new KnowledgeSearchRequest(request.getMessage(), 0);
         KnowledgeSearchResponse knowledgeResponse = knowledgeService.search(retrievalRequest);
         List<KnowledgeSearchResult> knowledgeSources = knowledgeResponse.getResults();
         String knowledgeContext = buildKnowledgeContext(knowledgeSources);
+        log.info("Knowledge retrieved: sessionId={}, requestId={}, hits={}",
+                sessionId, requestContext.getRequestId(), knowledgeSources.size());
+        log.debug("Knowledge context: sessionId={}, requestId={}, context={}",
+                sessionId, requestContext.getRequestId(), knowledgeContext);
 
         HarnessAgent specialist = agents.getSpecialists().get(target);
         String specialistInput = """
@@ -102,13 +115,21 @@ public class TravelGuideService {
                 硬性要求：保持用户明确给出的目的地、天数和人数；未知信息必须写成假设，不得自行改写。运行时信息不代表可以获取实时天气、价格或政策。
                 """.formatted(
                         request.getMessage(), reason, memoryContext, knowledgeContext);
+        log.debug("Specialist prompt: sessionId={}, requestId={}, target={}, prompt={}",
+                sessionId, requestContext.getRequestId(), target, specialistInput);
+        long specialistStartNanos = System.nanoTime();
         String specialistAnswer = specialist.call(
                         specialistInput,
                         runtimeContextFactory.forSpecialist(requestContext, target))
                 .block(timeout)
                 .getTextContent();
+        log.info("Specialist answered: sessionId={}, requestId={}, target={}, elapsedMs={}, answerLength={}",
+                sessionId, requestContext.getRequestId(), target, elapsedMillis(specialistStartNanos),
+                specialistAnswer == null ? 0 : specialistAnswer.length());
 
         if (specialistAnswer == null || specialistAnswer.isBlank()) {
+            log.error("Specialist returned an empty answer: sessionId={}, requestId={}, target={}",
+                    sessionId, requestContext.getRequestId(), target);
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY, "旅游专家暂时无法生成有效回复，请稍后重试。");
         }
@@ -128,9 +149,14 @@ public class TravelGuideService {
                 """.formatted(
                 request.getMessage(), reason, target,
                 memoryContext, specialistAnswer, knowledgeContext);
+        log.debug("Guide prompt: sessionId={}, requestId={}, prompt={}",
+                sessionId, requestContext.getRequestId(), guideInput);
+        long guideStartNanos = System.nanoTime();
         Msg guideMessage = agents.getGuide()
                 .call(guideInput, guideContext)
                 .block(timeout);
+        log.info("Guide answered: sessionId={}, requestId={}, elapsedMs={}",
+                sessionId, requestContext.getRequestId(), elapsedMillis(guideStartNanos));
         scheduleMemoryRepair(guideContext);
         String answer = guideMessage.getTextContent();
         if (answer == null || answer.isBlank()) {
@@ -139,8 +165,15 @@ public class TravelGuideService {
         }
 
         String answerWithSources = appendSourceSection(answer, knowledgeSources);
+        log.info("Chat completed: sessionId={}, requestId={}, target={}, sources={}, totalElapsedMs={}",
+                sessionId, requestContext.getRequestId(), target, knowledgeSources.size(),
+                elapsedMillis(chatStartNanos));
         return new TravelChatResponse(
                 sessionId, target, reason, answerWithSources, NOTICE, knowledgeSources);
+    }
+
+    private long elapsedMillis(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000L;
     }
 
     void scheduleMemoryRepair(RuntimeContext guideContext) {
@@ -162,6 +195,8 @@ public class TravelGuideService {
 
         // 同一服务内串行执行补偿整理，避免多个补偿任务并发覆盖 MEMORY.md。
         synchronized (memoryRepairLock) {
+            long repairStartNanos = System.nanoTime();
+            log.info("Memory repair started: sessionId={}", guideContext.getSessionId());
             HarnessAgent guide = agents.getGuide();
             Model memoryModel = memoryConfig.model() != null ? memoryConfig.model() : guide.getModel();
             MemoryConsolidator consolidator = new MemoryConsolidator(
@@ -170,6 +205,8 @@ public class TravelGuideService {
                     memoryConfig.consolidationPrompt(),
                     memoryConfig.consolidationMaxTokens());
             consolidator.consolidate(guideContext).block(timeout);
+            log.info("Memory repair completed: sessionId={}, elapsedMs={}",
+                    guideContext.getSessionId(), elapsedMillis(repairStartNanos));
         }
     }
 

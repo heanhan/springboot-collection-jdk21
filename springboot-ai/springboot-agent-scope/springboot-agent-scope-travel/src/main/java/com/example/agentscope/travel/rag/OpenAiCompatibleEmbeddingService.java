@@ -1,6 +1,8 @@
 package com.example.agentscope.travel.rag;
 
 import com.example.agentscope.travel.config.TravelEmbeddingProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
@@ -18,6 +20,8 @@ import java.util.List;
 @Service
 @Profile("!demo-embedding")
 public class OpenAiCompatibleEmbeddingService implements TravelEmbeddingService {
+
+    private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleEmbeddingService.class);
 
     private final TravelEmbeddingProperties properties;
     private final RestClient restClient;
@@ -52,6 +56,9 @@ public class OpenAiCompatibleEmbeddingService implements TravelEmbeddingService 
     }
 
     private float[] requestEmbedding(String input) {
+        long startNanos = System.nanoTime();
+        log.debug("Embedding request: model={}, dimension={}, inputLength={}",
+                properties.getModelName(), properties.getDimension(), input.length());
         OpenAiEmbeddingRequest requestBody = new OpenAiEmbeddingRequest(
                 properties.getModelName(), input, properties.getDimension());
         OpenAiEmbeddingResponse response;
@@ -68,19 +75,28 @@ public class OpenAiCompatibleEmbeddingService implements TravelEmbeddingService 
                     .retrieve()
                     .body(OpenAiEmbeddingResponse.class);
         } catch (RestClientException exception) {
+            log.error("Embedding request failed: model={}, uri={}, elapsedMs={}",
+                    properties.getModelName(), createEmbeddingsUri(),
+                    (System.nanoTime() - startNanos) / 1_000_000L, exception);
             throw new IllegalStateException(
                     "调用 Embedding 服务失败，请检查 travel.rag.embedding 配置和本地服务状态。",
                     exception);
         }
 
         if (response == null || response.getData() == null || response.getData().isEmpty()) {
+            log.error("Embedding response has no data: model={}", properties.getModelName());
             throw new IllegalStateException("Embedding 服务未返回向量数据。");
         }
         OpenAiEmbeddingResponse.EmbeddingData embeddingData = findFirstEmbedding(response.getData());
         if (embeddingData == null) {
+            log.error("Embedding response missing index 0: model={}", properties.getModelName());
             throw new IllegalStateException("Embedding 服务未返回 index 为 0 的向量数据。");
         }
-        return convertToVector(embeddingData.getEmbedding());
+        float[] vector = convertToVector(embeddingData.getEmbedding());
+        log.debug("Embedding response: model={}, dimension={}, elapsedMs={}",
+                properties.getModelName(), vector.length,
+                (System.nanoTime() - startNanos) / 1_000_000L);
+        return vector;
     }
 
     private URI createEmbeddingsUri() {
