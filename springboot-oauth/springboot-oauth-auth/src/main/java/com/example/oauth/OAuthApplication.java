@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 /**
  * OAuth2.0 授权中心微服务启动类
  * <p>
- * Spring Boot 2.7.18 + Spring Security + spring-security-oauth2 + JPA + Redis
+ * Spring Boot 3.5.16 + Spring Security 6 + 手写 OAuth2.0 端点 + JPA + Redis
  */
 @SpringBootApplication
 @EntityScan(basePackages = "com.example.oauth.entity")

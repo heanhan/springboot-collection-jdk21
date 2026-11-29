@@ -3,8 +3,8 @@ package com.example.oauth.controller;
 import com.example.oauth.common.result.ResultBody;
 import com.example.oauth.entity.OAuthClient;
 import com.example.oauth.service.OAuthClientService;
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiOperation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping("/admin/clients")
-@Api(tags = "OAuth 客户端管理接口")
+@Tag(name = "OAuth 客户端管理接口")
 public class OAuthClientAdminController {
 
     private final OAuthClientService clientService;
@@ -26,7 +26,7 @@ public class OAuthClientAdminController {
     }
 
     @GetMapping
-    @ApiOperation("分页查询客户端")
+    @Operation(summary = "分页查询客户端")
     public ResultBody<Page<OAuthClient>> page(@RequestParam(required = false) String keyword,
                                               @RequestParam(defaultValue = "1") Integer pageNum,
                                               @RequestParam(defaultValue = "10") Integer pageSize) {
@@ -36,25 +36,25 @@ public class OAuthClientAdminController {
     }
 
     @GetMapping("/{id}")
-    @ApiOperation("查询客户端详情")
+    @Operation(summary = "查询客户端详情")
     public ResultBody<OAuthClient> getById(@PathVariable Long id) {
         return ResultBody.success(clientService.getById(id));
     }
 
     @PostMapping
-    @ApiOperation("新增客户端")
+    @Operation(summary = "新增客户端")
     public ResultBody<OAuthClient> create(@RequestBody OAuthClient client) {
         return ResultBody.success(clientService.create(client));
     }
 
     @PutMapping
-    @ApiOperation("更新客户端")
+    @Operation(summary = "更新客户端")
     public ResultBody<OAuthClient> update(@RequestBody OAuthClient client) {
         return ResultBody.success(clientService.update(client));
     }
 
     @DeleteMapping("/{id}")
-    @ApiOperation("删除客户端")
+    @Operation(summary = "删除客户端")
     public ResultBody<Void> delete(@PathVariable Long id) {
         clientService.delete(id);
         return ResultBody.success();

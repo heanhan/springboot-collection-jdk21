@@ -45,6 +45,8 @@
 
         <!-- 核心框架版本 -->
         <boot-version>3.5.16</boot-version>
+        <spring-cloud.version>2025.0.0</spring-cloud.version>
+        <spring-cloud-alibaba.version>2025.0.0.0</spring-cloud-alibaba.version>
 
         <!-- Maven 插件版本 -->
         <maven-compiler-plugin.version>3.11.0</maven-compiler-plugin.version>
@@ -265,6 +267,22 @@
                 <groupId>com.example.elasticsearch.starter</groupId>
                 <artifactId>elasticsearch-springboot-starter</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+
+            <!-- Spring Cloud 与 Alibaba BOM：供 Nacos 注册发现等微服务组件使用（oauth-auth-service 已接入） -->
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.alibaba.cloud</groupId>
+                <artifactId>spring-cloud-alibaba-dependencies</artifactId>
+                <version>${spring-cloud-alibaba.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
 
             <!-- Spring Boot BOM：置于所有显式覆盖之后，未覆盖的依赖由此统一管理 -->

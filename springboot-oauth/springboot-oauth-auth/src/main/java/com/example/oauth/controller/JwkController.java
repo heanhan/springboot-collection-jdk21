@@ -1,8 +1,8 @@
 package com.example.oauth.controller;
 
 import com.example.oauth.config.RsaKeyProvider;
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiOperation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -20,7 +20,7 @@ import java.util.Map;
  * jwk-set-uri 指向 /oauth/token_key 或 /.well-known/jwks.json 拉取公钥进行本地验签，
  * 无需与认证中心共享私钥或对称密钥。
  */
-@Api(tags = "JWK 公钥端点")
+@Tag(name = "JWK 公钥端点")
 @RestController
 public class JwkController {
 
@@ -30,7 +30,7 @@ public class JwkController {
         this.rsaKeyProvider = rsaKeyProvider;
     }
 
-    @ApiOperation("获取 JWK 公钥集合（供资源服务器验签）")
+    @Operation(summary = "获取 JWK 公钥集合（供资源服务器验签）")
     @GetMapping({"/oauth/token_key", "/.well-known/jwks.json"})
     public Map<String, Object> jwks() {
         RSAPublicKey pub = rsaKeyProvider.getPublicKey();

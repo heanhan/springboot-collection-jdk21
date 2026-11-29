@@ -109,6 +109,7 @@ CREATE TABLE `oauth_client` (
     `client_name`           VARCHAR(128) DEFAULT NULL COMMENT '客户端名称',
     `scopes`                VARCHAR(256) DEFAULT NULL COMMENT '授权范围（逗号分隔）',
     `grant_types`           VARCHAR(128) DEFAULT 'client_credentials' COMMENT '授权模式（逗号分隔）',
+    `redirect_uris`         VARCHAR(512) DEFAULT NULL COMMENT '授权码模式回调地址（逗号分隔，精确匹配）',
     `access_token_validity` BIGINT       DEFAULT NULL COMMENT 'Access Token 有效期（秒），空则用全局默认',
     `status`                INT          DEFAULT 1 COMMENT '状态：0-禁用 1-启用',
     `create_time`           DATETIME     DEFAULT NULL COMMENT '创建时间',

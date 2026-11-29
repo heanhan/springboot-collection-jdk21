@@ -13,10 +13,15 @@ spring:
     name: oauth-auth-service
   profiles:
     active: dev
-  # Springfox 3.0.0 兼容配置（Spring Boot 2.6+ 需要切换为 ant_path_matcher）
-  mvc:
-    pathmatch:
-      matching-strategy: ant_path_matcher
+  # Nacos 服务注册发现（仅注册，不接配置中心；本地虚拟机 Nacos 3.x，gRPC 端口 9848）
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 172.16.75.105:8848
+        username: nacos
+        password: nacos
+        # 命名空间与分组用默认值（public / DEFAULT_GROUP）
+        register-enabled: true
   # JPA 配置
   jpa:
     hibernate:
@@ -26,7 +31,7 @@ spring:
     open-in-view: false
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.MySQL8Dialect
+        dialect: org.hibernate.dialect.MySQLDialect
   # 数据源初始数据
   sql:
     init:
@@ -68,11 +73,16 @@ security:
       - /oauth/token
       - /oauth/token_key
       - /.well-known/jwks.json
+      # SSO 静态页与登录处理（/oauth/authorize 由 SecurityConfig Chain 1 会话链接管，不在此白名单）
+      - /sso-login.html
+      - /sso-consent.html
+      - /sso/login
+      - /sso/logout
+      # springdoc + knife4j 文档路径
+      - /doc.html
       - /swagger-ui/**
       - /swagger-ui.html
-      - /swagger-resources/**
-      - /v2/api-docs
-      - /v3/api-docs
+      - /v3/api-docs/**
       - /webjars/**
       - /favicon.ico
       - /error
@@ -89,6 +99,11 @@ security:
   login:
     max-fail-count: 5
     lock-minutes: 30
+
+# ==================== OAuth2 配置 ====================
+oauth:
+  # 授权码有效期（秒）
+  code-expire: 60
 
 # ==================== 日志配置 ====================
 logging:

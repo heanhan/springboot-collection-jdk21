@@ -13,37 +13,19 @@
     <packaging>jar</packaging>
 
     <name>springboot-oauth-auth</name>
-    <description>RBAC + OAuth2.0 授权中心微服务 (Spring Boot 2.7.18)</description>
+    <description>统一登录鉴权授权中心：Spring Security + OAuth2.0（授权码/刷新/客户端模式）+ Redis 双 Token + RBAC</description>
+
+    <!-- 技术栈随根 pom 统一：Spring Boot 3.5.16（jakarta）+ JDK 21，
+         不再覆盖 boot-version / 编译版本；jjwt、knife4j、mysql 驱动版本均由根 pom 管理 -->
 
     <properties>
-        <!-- 覆盖父 POM 的 Spring Boot 版本为 2.7.18 -->
-        <boot-version>2.7.18</boot-version>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-
-        <!-- 第三方依赖版本 -->
-        <jjwt.version>0.11.5</jjwt.version>
         <hutool.version>5.8.25</hutool.version>
         <mapstruct.version>1.5.5.Final</mapstruct.version>
         <lombok.version>1.18.30</lombok.version>
-        <springfox.version>3.0.0</springfox.version>
-        <mysql.version>8.0.33</mysql.version>
     </properties>
 
-    <!-- 覆盖父 POM 的依赖管理，导入 Spring Boot 2.7.18 BOM -->
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-dependencies</artifactId>
-                <version>${boot-version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
-
     <dependencies>
-        <!-- Spring Boot Web -->
+        <!-- Spring Boot Web（Undertow 容器） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
@@ -71,39 +53,34 @@
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
         <dependency>
-            <groupId>mysql</groupId>
-            <artifactId>mysql-connector-java</artifactId>
-            <version>${mysql.version}</version>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Spring Data Redis -->
+        <!-- Spring Data Redis + 连接池 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
-        <!-- 连接池 -->
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-pool2</artifactId>
         </dependency>
 
-        <!-- JWT -->
+        <!-- JWT（版本随根 pom 0.12.5） -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-api</artifactId>
-            <version>${jjwt.version}</version>
         </dependency>
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-impl</artifactId>
-            <version>${jjwt.version}</version>
             <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-jackson</artifactId>
-            <version>${jjwt.version}</version>
             <scope>runtime</scope>
         </dependency>
 
@@ -121,11 +98,10 @@
             <version>${mapstruct.version}</version>
         </dependency>
 
-        <!-- Swagger 2 (Springfox) -->
+        <!-- 接口文档：knife4j（OpenAPI3 jakarta），springdoc 版本由根 pom 覆盖为 2.8.13 -->
         <dependency>
-            <groupId>io.springfox</groupId>
-            <artifactId>springfox-boot-starter</artifactId>
-            <version>${springfox.version}</version>
+            <groupId>com.github.xiaoymin</groupId>
+            <artifactId>knife4j-openapi3-jakarta-spring-boot-starter</artifactId>
         </dependency>
 
         <!-- Validation -->
@@ -134,32 +110,25 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
-        <!-- Lombok (继承自父 POM) -->
-        <!-- FastJSON (继承自父 POM) -->
+        <!-- Nacos 服务注册发现（仅注册，不接配置中心；版本随根 pom spring-cloud-alibaba 2025.0.0.0 BOM） -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+        </dependency>
 
-        <!-- Spring Boot Test -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-test</artifactId>
-            <scope>test</scope>
-        </dependency>
+        <!-- Lombok / FastJSON 继承自根 POM -->
     </dependencies>
 
     <build>
         <finalName>oauth-center</finalName>
         <plugins>
-            <!-- 覆盖父 POM 的编译器配置，使用 Java 17 -->
+            <!-- 编译器：source/target 随根 pom（JDK 21），附加 MapStruct 注解处理器 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
-                    <source>17</source>
-                    <target>17</target>
+                    <source>${maven.compiler.source}</source>
+                    <target>${maven.compiler.target}</target>
                     <parameters>true</parameters>
                     <annotationProcessorPaths>
                         <path>
@@ -179,8 +148,9 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>${boot-version}</version>
                 <configuration>
+                    <!--  指定该Main Class为全局的唯一入口 -->
+                    <mainClass>com.example.oauth.OAuthApplication</mainClass>
                     <excludes>
                         <exclude>
                             <groupId>org.projectlombok</groupId>
@@ -188,6 +158,13 @@
                         </exclude>
                     </excludes>
                 </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal><!--可以把依赖的包都打包到生成的Jar包中-->
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

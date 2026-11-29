@@ -37,4 +37,14 @@ public interface OAuthClientService {
      * @return 机器令牌
      */
     TokenVO issueToken(String clientId, String clientSecret);
+
+    /**
+     * 校验客户端凭证与授权模式（OAuth2 令牌端点统一客户端认证）
+     *
+     * @param clientId     客户端标识
+     * @param clientSecret 客户端明文密钥
+     * @param grantType    请求的授权模式（需在客户端 grant_types 注册范围内）
+     * @return 校验通过的客户端
+     */
+    OAuthClient authenticateClient(String clientId, String clientSecret, String grantType);
 }

@@ -2,6 +2,7 @@ package com.example.oauth.service.impl;
 
 import com.example.oauth.common.exceptions.BizException;
 import com.example.oauth.entity.OAuthClient;
+import com.example.oauth.oauth2.OAuth2Exception;
 import com.example.oauth.repository.OAuthClientRepository;
 import com.example.oauth.service.OAuthClientService;
 import com.example.oauth.service.TokenService;
@@ -87,6 +88,7 @@ public class OAuthClientServiceImpl implements OAuthClientService {
         existing.setClientName(client.getClientName());
         existing.setScopes(client.getScopes());
         existing.setGrantTypes(client.getGrantTypes());
+        existing.setRedirectUris(client.getRedirectUris());
         existing.setAccessTokenValidity(client.getAccessTokenValidity());
         if (client.getStatus() != null) {
             existing.setStatus(client.getStatus());
@@ -107,26 +109,29 @@ public class OAuthClientServiceImpl implements OAuthClientService {
 
     @Override
     public TokenVO issueToken(String clientId, String clientSecret) {
-        if (!StringUtils.hasText(clientId) || !StringUtils.hasText(clientSecret)) {
-            throw new BizException(400, "client_id 与 client_secret 不能为空");
-        }
-        OAuthClient client = clientRepository.findByClientId(clientId);
-        if (client == null) {
-            throw new BizException(401, "客户端不存在或凭证无效");
-        }
-        if (client.getStatus() != null && client.getStatus() == 0) {
-            throw new BizException(403, "客户端已被禁用: " + clientId);
-        }
-        if (!passwordEncoder.matches(clientSecret, client.getClientSecret())) {
-            throw new BizException(401, "客户端不存在或凭证无效");
-        }
-        if (StringUtils.hasText(client.getGrantTypes())
-                && !client.getGrantTypes().contains(GRANT_CLIENT_CREDENTIALS)) {
-            throw new BizException(403, "客户端不支持 client_credentials 授权模式");
-        }
+        OAuthClient client = authenticateClient(clientId, clientSecret, GRANT_CLIENT_CREDENTIALS);
         Collection<String> scopes = parseScopes(client.getScopes());
         long ttl = client.getAccessTokenValidity() == null ? 0L : client.getAccessTokenValidity();
         return tokenService.generateClientToken(clientId, scopes, ttl);
+    }
+
+    @Override
+    public OAuthClient authenticateClient(String clientId, String clientSecret, String grantType) {
+        if (!StringUtils.hasText(clientId) || !StringUtils.hasText(clientSecret)) {
+            throw new OAuth2Exception("invalid_client", "client_id 与 client_secret 不能为空", 401);
+        }
+        OAuthClient client = clientRepository.findByClientId(clientId);
+        if (client == null || !passwordEncoder.matches(clientSecret, client.getClientSecret())) {
+            throw new OAuth2Exception("invalid_client", "客户端不存在或凭证无效", 401);
+        }
+        if (client.getStatus() != null && client.getStatus() == 0) {
+            throw new OAuth2Exception("unauthorized_client", "客户端已被禁用: " + clientId);
+        }
+        if (StringUtils.hasText(grantType) && StringUtils.hasText(client.getGrantTypes())
+                && !client.getGrantTypes().contains(grantType)) {
+            throw new OAuth2Exception("unauthorized_client", "客户端不支持 " + grantType + " 授权模式");
+        }
+        return client;
     }
 
     private Collection<String> parseScopes(String scopes) {

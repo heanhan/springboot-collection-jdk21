@@ -54,4 +54,20 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         log.info("加载用户信息: {}，角色数: {}，权限数: {}", username, roleCodes.size(), permCodes.size());
         return SecurityUser.build(sysUser, roleCodes, permCodes);
     }
+
+    /**
+     * 按用户 ID 加载用户（OAuth2 授权码模式换取令牌时使用）
+     *
+     * @param userId 用户 ID
+     * @return 用户信息，不存在或已禁用返回 null
+     */
+    public SecurityUser loadUserById(Long userId) {
+        SysUser sysUser = sysUserRepository.findById(userId).orElse(null);
+        if (sysUser == null || sysUser.getStatus() == null || sysUser.getStatus() != 1) {
+            return null;
+        }
+        Set<String> roleCodes = new HashSet<>(sysUserRepository.findRoleCodesByUserId(userId));
+        Set<String> permCodes = new HashSet<>(sysPermissionRepository.findPermCodesByUserId(userId));
+        return SecurityUser.build(sysUser, roleCodes, permCodes);
+    }
 }

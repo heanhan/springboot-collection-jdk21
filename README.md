@@ -38,6 +38,8 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 ```
 
 > 外部中间件（MySQL / Redis / RocketMQ / MongoDB / ES / MinIO 等）需按各模块 `application-*.yml` 中的地址先行准备。
+> 本地开发公共中间件部署在虚拟机 `172.16.75.105`：MySQL `3306`、Redis `6379`、Nacos 3.x 服务端 `8848`（gRPC `9848`，管理平台 `http://172.16.75.105:8080/`），
+> 连接凭据见 `springboot-oauth/springboot-oauth-auth/src/main/resources/application-dev.yml`，详细说明见 [AGENTS.md 「本地中间件环境」](AGENTS.md)。
 
 ---
 
@@ -57,7 +59,7 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 | springboot-rocketmq | 11001 / 11002 | RocketMQ 生产 / 消费全场景 + 消息可靠性落库 |
 | springboot-elasticsearch | 9070 | ES 7.17.20（Repository / REST client / java client） |
 | springboot-minio | 8990 | MinIO 对象存储文件上传下载 |
-| springboot-oauth | 9000 | OAuth2 授权中心 + Vue3 管理前端 |
+| springboot-oauth | 9000 | OAuth2 授权中心（授权码 SSO + 双 Token）+ Vue3 管理前端 |
 | springboot-active7 | 8890 | Activiti 7 请假工作流 + JWT + RBAC |
 | springboot-parameter | 9800 | Web 参数接收方式示例 |
 | springboot-validation | 9310 | Jakarta Validation 参数校验 |
@@ -146,8 +148,8 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 ## 八、安全与工作流
 
 ### springboot-oauth
-- `springboot-oauth-auth`（9000）：OAuth2 授权中心 —— RSA JWT（JWK 端点）、双 Token、验证码、登录失败锁定、动态权限缓存、用户 / 角色 / 权限 / 菜单 / OAuth Client 管理接口。
-- `admin-web`：Vue 3 + TypeScript + Vite + Element Plus + Pinia 管理前端（`npm run dev` / `npm run build`）。
+- `springboot-oauth-auth`（9000）：统一登录鉴权授权中心（Boot 3.5.16 统一栈）—— 标准 OAuth2.0 授权码模式 + SSO（登录页/授权确认页、PKCE S256）、`/oauth/token` 统一支持 authorization_code / refresh_token / client_credentials；RSA JWT（JWK 端点）、Redis 双 Token、验证码、登录失败锁定、RBAC 动态权限缓存、用户 / 角色 / 权限 / 菜单 / OAuth Client（含 redirect_uris）管理接口。模块详解见 [模块 README](springboot-oauth/springboot-oauth-auth/README.md)，接入说明见 [INTEGRATION.md](springboot-oauth/springboot-oauth-auth/INTEGRATION.md)。
+- 管理前端 `admin-web`：Vue 3 + TypeScript + Vite + Element Plus + Pinia（`npm run dev` / `npm run build`），**已迁出本仓库**，独立维护于 `/Users/zhaojh/FrontProjects/admin-web`，新人使用指南与默认账号见该目录下的 README.md。
 
 ### springboot-active7
 - Activiti 7.1.0.M6 请假流程 Demo：流程部署 / 发起 / 审批 / 驳回，年假余额与流水（`LeaveBalance/LeaveRecord`），监听器 `LeaveEndListener`；Spring Security + JWT + RBAC；自带演示数据初始化与前端页面。详见 [模块 README](springboot-active7/README.md)。

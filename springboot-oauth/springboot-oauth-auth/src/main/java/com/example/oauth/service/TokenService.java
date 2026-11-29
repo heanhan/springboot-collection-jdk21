@@ -22,6 +22,16 @@ public interface TokenService {
     TokenVO generateDualToken(SecurityUser securityUser);
 
     /**
+     * 生成双 Token（OAuth2 授权码模式，JWT 附加 client_id 与 scope claim）
+     *
+     * @param securityUser 用户信息
+     * @param clientId     客户端标识（可空，空时不附加 client_id claim）
+     * @param scopes       授权范围（可空，空时不附加 scope claim）
+     * @return TokenVO 包含 access token 和 refresh token
+     */
+    TokenVO generateDualToken(SecurityUser securityUser, String clientId, Collection<String> scopes);
+
+    /**
      * 生成客户端令牌（client_credentials 模式，M2M 机器令牌）
      * <p>
      * 令牌使用与用户令牌相同的 RS256 私钥签名，下游资源服务器可通过 JWK 端点离线验签。

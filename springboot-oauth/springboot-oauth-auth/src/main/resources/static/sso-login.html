@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>统一登录 - OAuth2 授权中心</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #1f3b73 0%, #2b5aa0 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .card {
+            background: #fff;
+            width: 360px;
+            padding: 36px 32px;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+        }
+        h1 { font-size: 20px; color: #1f3b73; text-align: center; margin-bottom: 6px; }
+        .sub { font-size: 13px; color: #8a94a6; text-align: center; margin-bottom: 24px; }
+        label { display: block; font-size: 13px; color: #4a5568; margin: 14px 0 6px; }
+        input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #d5dbe3;
+            border-radius: 6px;
+            font-size: 14px;
+            outline: none;
+        }
+        input:focus { border-color: #2b5aa0; }
+        button {
+            width: 100%;
+            margin-top: 24px;
+            padding: 11px;
+            background: #2b5aa0;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+        button:hover { background: #1f3b73; }
+        .msg { display: none; margin-top: 16px; padding: 9px 12px; border-radius: 6px; font-size: 13px; }
+        .msg.error { display: block; background: #fdecec; color: #c0392b; }
+        .msg.info { display: block; background: #e8f4fd; color: #2b5aa0; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>OAuth2 授权中心</h1>
+    <p class="sub">统一身份认证 · 单点登录</p>
+    <!-- 表单登录由 Spring Security 在 /sso/login 处理，成功后按 SavedRequest 跳回原授权请求 -->
+    <form method="post" action="/sso/login">
+        <label for="username">账号</label>
+        <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+        <label for="password">密码</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">登 录</button>
+    </form>
+    <div id="msg" class="msg"></div>
+</div>
+<script>
+    // 错误/登出提示读取 URL 参数（由 SecurityConfig 的失败/登出处理器重定向携带）
+    (function () {
+        var params = new URLSearchParams(window.location.search);
+        var msg = document.getElementById('msg');
+        if (params.has('error')) {
+            msg.className = 'msg error';
+            msg.textContent = '用户名或密码错误，或账号已被锁定，请稍后重试';
+        } else if (params.has('logout')) {
+            msg.className = 'msg info';
+            msg.textContent = '您已安全退出登录';
+        }
+    })();
+</script>
+</body>
+</html>

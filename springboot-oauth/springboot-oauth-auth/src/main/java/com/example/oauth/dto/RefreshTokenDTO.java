@@ -2,7 +2,7 @@ package com.example.oauth.dto;
 
 import lombok.Data;
 
-import javax.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotBlank;
 
 /**
  * 刷新 Token 请求 DTO

@@ -1,32 +1,46 @@
 package com.example.oauth.config;
 
 import com.example.oauth.security.*;
+import com.example.oauth.service.LoginAttemptService;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
-import org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.builders.WebSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configuration.WebSecurityConfigurerAdapter;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.web.access.intercept.FilterSecurityInterceptor;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import java.io.IOException;
+
 /**
- * Spring Security 核心配置
+ * Spring Security 核心配置（Spring Security 6 / Boot 3.5.16）
  * <p>
- * 继承 WebSecurityConfigurerAdapter，通过重写 configure 方法完成 Security 配置。
- * 不使用 @PreAuthorize 等注解方式。
+ * 双过滤链：
+ * 1. Chain 1（order 1）：SSO 授权码链路（/oauth/authorize、/sso/**、SSO 静态页），
+ *    基于浏览器 Session + formLogin，未登录访问 authorize 时引导到 /sso-login.html，
+ *    登录成功后按 SavedRequest 跳回原 authorize 请求；
+ * 2. Chain 2（order 2，默认）：其余全部路径，沿用 STATELESS JWT 双 Token 链路
+ *    （白名单 + JWT 认证过滤器 + 动态 URL 鉴权过滤器）。
  */
 @Configuration
 @EnableWebSecurity
-@EnableGlobalMethodSecurity(prePostEnabled = false, securedEnabled = true, jsr250Enabled = true)
-public class SecurityConfig extends WebSecurityConfigurerAdapter {
+@EnableMethodSecurity(prePostEnabled = false, securedEnabled = true, jsr250Enabled = true)
+public class SecurityConfig {
 
     private final UserDetailsService userDetailsService;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
@@ -38,6 +52,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
     private final SecurityProperties securityProperties;
     private final TokenServiceBeanHolder tokenServiceBeanHolder;
     private final DynamicPermissionCache dynamicPermissionCache;
+    private final LoginAttemptService loginAttemptService;
 
     /**
      * 内部辅助类，用于延迟注入 TokenService（避免循环依赖）
@@ -64,7 +79,8 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                           JwtProperties jwtProperties,
                           SecurityProperties securityProperties,
                           TokenServiceBeanHolder tokenServiceBeanHolder,
-                          DynamicPermissionCache dynamicPermissionCache) {
+                          DynamicPermissionCache dynamicPermissionCache,
+                          LoginAttemptService loginAttemptService) {
         this.userDetailsService = userDetailsService;
         this.jwtAuthenticationEntryPoint = jwtAuthenticationEntryPoint;
         this.jwtAccessDeniedHandler = jwtAccessDeniedHandler;
@@ -75,6 +91,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
         this.securityProperties = securityProperties;
         this.tokenServiceBeanHolder = tokenServiceBeanHolder;
         this.dynamicPermissionCache = dynamicPermissionCache;
+        this.loginAttemptService = loginAttemptService;
     }
 
     // ==================== 密码编码器 ====================
@@ -90,89 +107,116 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
      * 暴露 AuthenticationManager 为 Bean，供 AuthController 登录认证使用
      */
     @Bean
-    @Override
-    public AuthenticationManager authenticationManagerBean() throws Exception {
-        return super.authenticationManagerBean();
+    public AuthenticationManager authenticationManager() {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
+        provider.setPasswordEncoder(passwordEncoder());
+        return new ProviderManager(provider);
     }
 
-    // ==================== JwtAuthenticationFilter ====================
+    // ==================== Chain 1：SSO 授权码链路（Session + formLogin） ====================
 
     @Bean
-    public JwtAuthenticationFilter jwtAuthenticationFilter() {
+    @Order(1)
+    public SecurityFilterChain ssoFilterChain(HttpSecurity http) throws Exception {
+        http
+                // 仅接管授权码端点与 SSO 相关路径
+                .securityMatcher("/oauth/authorize", "/oauth/authorize/**", "/sso/**",
+                        "/sso-login.html", "/sso-consent.html")
+                .csrf(csrf -> csrf.disable())
+                .cors(Customizer.withDefaults())
+                // 浏览器会话：已登录用户复用 Session（单点登录核心）
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/sso-login.html", "/sso-consent.html", "/sso/login", "/sso/logout").permitAll()
+                        .anyRequest().authenticated())
+                // 表单登录：登录页为静态页，处理 URL /sso/login；
+                // 未登录访问 /oauth/authorize 时由 formLogin 默认入口重定向到登录页，
+                // 登录成功后 SavedRequestAwareAuthenticationSuccessHandler 跳回原 authorize 请求
+                .formLogin(form -> form
+                        .loginPage("/sso-login.html")
+                        .loginProcessingUrl("/sso/login")
+                        .successHandler(ssoLoginSuccessHandler())
+                        .failureHandler((request, response, exception) -> {
+                            // 记录失败次数（复用账号锁定机制），并跳回登录页提示错误
+                            String username = request.getParameter("username");
+                            if (username != null && !username.isEmpty()) {
+                                loginAttemptService.recordFailedAttempt(username);
+                            }
+                            response.sendRedirect("/sso-login.html?error");
+                        }))
+                // SSO 登出：销毁会话并跳回登录页
+                .logout(logout -> logout
+                        .logoutUrl("/sso/logout")
+                        .invalidateHttpSession(true)
+                        .deleteCookies("JSESSIONID")
+                        .logoutSuccessHandler((request, response, authentication) ->
+                                response.sendRedirect("/sso-login.html?logout")));
+        return http.build();
+    }
+
+    /**
+     * SSO 登录成功处理器：重置失败计数后按 SavedRequest 跳回原请求
+     */
+    private SavedRequestAwareAuthenticationSuccessHandler ssoLoginSuccessHandler() {
+        SavedRequestAwareAuthenticationSuccessHandler handler = new SavedRequestAwareAuthenticationSuccessHandler() {
+            @Override
+            public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
+                                                Authentication authentication) throws ServletException, IOException {
+                if (authentication.getPrincipal() instanceof SecurityUser) {
+                    loginAttemptService.resetAttempts(((SecurityUser) authentication.getPrincipal()).getUsername());
+                }
+                super.onAuthenticationSuccess(request, response, authentication);
+            }
+        };
+        // 无 SavedRequest 时（直接访问登录页登录）默认跳转地址
+        handler.setDefaultTargetUrl("/sso-login.html");
+        return handler;
+    }
+
+    // ==================== Chain 2：默认 STATELESS JWT 链路 ====================
+
+    @Bean
+    @Order(2)
+    public SecurityFilterChain apiFilterChain(HttpSecurity http) throws Exception {
+        http
+                // 禁用 CSRF（前后端分离不需要）
+                .csrf(csrf -> csrf.disable())
+                // CORS 配置
+                .cors(Customizer.withDefaults())
+                // 基于 Token，不需要 Session
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // 授权配置：白名单 URL 放行，其他所有请求需要认证
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(securityProperties.getIgnore().getUrls().toArray(new String[0])).permitAll()
+                        .anyRequest().authenticated())
+                // 异常处理
+                .exceptionHandling(handler -> handler
+                        .authenticationEntryPoint(jwtAuthenticationEntryPoint)
+                        .accessDeniedHandler(jwtAccessDeniedHandler))
+                // 登录配置（表单方式，处理 application/x-www-form-urlencoded 请求）
+                // JSON 方式的登录由 AuthController.login() 处理
+                .formLogin(form -> form
+                        .loginProcessingUrl("/auth/form-login")
+                        .successHandler(loginSuccessHandler)
+                        .failureHandler(loginFailureHandler))
+                // 登出配置
+                .logout(logout -> logout
+                        .logoutUrl("/auth/logout")
+                        .logoutSuccessHandler(logoutSuccessHandler))
+                // 添加 JWT 认证过滤器
+                .addFilterBefore(jwtAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class)
+                // 添加动态权限鉴权过滤器（位于 AuthorizationFilter 之前，AccessDeniedException 由 ExceptionTranslationFilter 捕获）
+                .addFilterBefore(dynamicAuthorizationFilter(), AuthorizationFilter.class);
+        return http.build();
+    }
+
+    // ==================== 过滤器构建（不声明为 Bean，避免被容器重复注册到全局过滤器链） ====================
+
+    private JwtAuthenticationFilter jwtAuthenticationFilter() {
         return new JwtAuthenticationFilter(jwtProperties, securityProperties, tokenServiceBeanHolder.getTokenService());
     }
 
-    // ==================== DynamicAuthorizationFilter ====================
-
-    @Bean
-    public DynamicAuthorizationFilter dynamicAuthorizationFilter() {
+    private DynamicAuthorizationFilter dynamicAuthorizationFilter() {
         return new DynamicAuthorizationFilter(dynamicPermissionCache, securityProperties);
-    }
-
-    // ==================== configure(AuthenticationManagerBuilder) ====================
-
-    @Override
-    protected void configure(AuthenticationManagerBuilder auth) throws Exception {
-        auth.userDetailsService(userDetailsService).passwordEncoder(passwordEncoder());
-    }
-
-    // ==================== configure(WebSecurity) ====================
-
-    @Override
-    public void configure(WebSecurity web) throws Exception {
-        web.ignoring()
-                .antMatchers(
-                        "/swagger-ui/**",
-                        "/swagger-resources/**",
-                        "/v2/api-docs",
-                        "/v3/api-docs",
-                        "/webjars/**",
-                        "/favicon.ico",
-                        "/error"
-                );
-    }
-
-    // ==================== configure(HttpSecurity) ====================
-
-    @Override
-    protected void configure(HttpSecurity http) throws Exception {
-        http
-                // 禁用 CSRF（前后端分离不需要）
-                .csrf().disable()
-                // CORS 配置
-                .cors().and()
-                // 基于 Token，不需要 Session
-                .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                .and()
-                // 授权配置
-                .authorizeRequests()
-                // 白名单 URL
-                .antMatchers(securityProperties.getIgnore().getUrls().toArray(new String[0])).permitAll()
-                // 其他所有请求需要认证
-                .anyRequest().authenticated()
-                .and()
-                // 异常处理
-                .exceptionHandling()
-                .authenticationEntryPoint(jwtAuthenticationEntryPoint)
-                .accessDeniedHandler(jwtAccessDeniedHandler)
-                .and()
-                // 登录配置（表单方式，处理 application/x-www-form-urlencoded 请求）
-                // JSON 方式的登录由 AuthController.login() 处理
-                .formLogin()
-                .loginProcessingUrl("/auth/form-login")
-                .successHandler(loginSuccessHandler)
-                .failureHandler(loginFailureHandler)
-                .and()
-                // 登出配置
-                .logout()
-                .logoutUrl("/auth/logout")
-                .logoutSuccessHandler(logoutSuccessHandler)
-                // HTTPS 支持：生产环境取消下方注释启用强制 HTTPS
-                // .and().requiresChannel().anyRequest().requiresSecure()
-                .and()
-                // 添加 JWT 认证过滤器
-                .addFilterBefore(jwtAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class)
-                // 添加动态权限鉴权过滤器（位于 ExceptionTranslationFilter 之后，以便 AccessDeniedException 被捕获）
-                .addFilterBefore(dynamicAuthorizationFilter(), FilterSecurityInterceptor.class);
     }
 }

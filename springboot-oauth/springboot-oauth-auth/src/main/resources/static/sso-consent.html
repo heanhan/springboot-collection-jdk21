@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>授权确认 - OAuth2 授权中心</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #1f3b73 0%, #2b5aa0 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .card {
+            background: #fff;
+            width: 400px;
+            padding: 36px 32px;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+        }
+        h1 { font-size: 20px; color: #1f3b73; text-align: center; margin-bottom: 6px; }
+        .sub { font-size: 13px; color: #8a94a6; text-align: center; margin-bottom: 22px; }
+        .client {
+            background: #f4f7fb;
+            border-radius: 8px;
+            padding: 14px 16px;
+            font-size: 14px;
+            color: #4a5568;
+            margin-bottom: 16px;
+        }
+        .client b { color: #1f3b73; }
+        .scopes { margin: 0 0 8px 4px; font-size: 13px; color: #4a5568; }
+        .scopes li { margin: 6px 0 6px 18px; }
+        .actions { display: flex; gap: 12px; margin-top: 22px; }
+        .actions button {
+            flex: 1;
+            padding: 11px;
+            border-radius: 6px;
+            font-size: 15px;
+            cursor: pointer;
+            border: none;
+        }
+        .approve { background: #2b5aa0; color: #fff; }
+        .approve:hover { background: #1f3b73; }
+        .deny { background: #fff; color: #c0392b; border: 1px solid #e3b4b0 !important; }
+        .deny:hover { background: #fdecec; }
+        .msg { display: none; margin-top: 16px; padding: 9px 12px; border-radius: 6px; font-size: 13px; background: #fdecec; color: #c0392b; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>授权确认</h1>
+    <p class="sub">以下应用请求访问您的账号</p>
+    <div class="client" id="clientBox">正在加载授权信息…</div>
+    <ul class="scopes" id="scopeList"></ul>
+    <div class="actions">
+        <button class="deny" id="denyBtn" type="button">拒 绝</button>
+        <button class="approve" id="approveBtn" type="button">同意授权</button>
+    </div>
+    <div class="msg" id="msg"></div>
+</div>
+<script>
+    // 授权参数由 /oauth/authorize 校验后透传到本页 URL
+    (function () {
+        var query = window.location.search;
+        var params = new URLSearchParams(query);
+        var msg = document.getElementById('msg');
+
+        function showError(text) {
+            msg.style.display = 'block';
+            msg.textContent = text;
+        }
+
+        // 拉取客户端与授权范围信息（未登录时会话失效则跳回登录页）
+        fetch('/oauth/authorize/info' + query, { credentials: 'same-origin' })
+            .then(function (resp) {
+                var type = resp.headers.get('Content-Type') || '';
+                if (!resp.ok || type.indexOf('application/json') < 0) {
+                    window.location.href = '/sso-login.html';
+                    return null;
+                }
+                return resp.json();
+            })
+            .then(function (info) {
+                if (!info) { return; }
+                if (info.error) {
+                    showError(info.error_description || info.error);
+                    return;
+                }
+                document.getElementById('clientBox').innerHTML =
+                    '<b>' + escapeHtml(info.clientName) + '</b> 请求以您的账号 <b>' +
+                    escapeHtml(info.nickname || info.username) + '</b> 获取以下权限：';
+                var list = document.getElementById('scopeList');
+                (info.scopes || []).forEach(function (s) {
+                    var li = document.createElement('li');
+                    li.textContent = s;
+                    list.appendChild(li);
+                });
+            })
+            .catch(function () { showError('授权信息加载失败，请刷新重试'); });
+
+        // 确认/拒绝授权：调用 approve 接口后按返回的 redirectUrl 跳回客户端
+        function submit(approve) {
+            var body = new URLSearchParams();
+            body.set('client_id', params.get('client_id') || '');
+            body.set('redirect_uri', params.get('redirect_uri') || '');
+            body.set('scope', params.get('scope') || '');
+            body.set('state', params.get('state') || '');
+            body.set('code_challenge', params.get('code_challenge') || '');
+            body.set('approve', approve ? 'true' : 'false');
+            fetch('/oauth/authorize/approve', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body.toString()
+            })
+                .then(function (resp) { return resp.json(); })
+                .then(function (data) {
+                    if (data.redirectUrl) {
+                        window.location.href = data.redirectUrl;
+                    } else {
+                        showError(data.error_description || data.error || '授权处理失败');
+                    }
+                })
+                .catch(function () { showError('授权请求失败，请刷新重试'); });
+        }
+
+        document.getElementById('approveBtn').onclick = function () { submit(true); };
+        document.getElementById('denyBtn').onclick = function () { submit(false); };
+
+        function escapeHtml(text) {
+            var div = document.createElement('div');
+            div.textContent = text == null ? '' : text;
+            return div.innerHTML;
+        }
+    })();
+</script>
+</body>
+</html>

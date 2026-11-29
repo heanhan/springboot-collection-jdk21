@@ -1,9 +1,10 @@
 package com.example.oauth.entity;
 
 import lombok.Data;
+import com.example.oauth.config.SnowflakeIdGenerator;
 import org.hibernate.annotations.GenericGenerator;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
@@ -24,7 +25,7 @@ public class SysMenu implements Serializable {
 
     @Id
     @GeneratedValue(generator = "snowflakeId")
-    @GenericGenerator(name = "snowflakeId", strategy = "com.example.oauth.config.SnowflakeIdGenerator")
+    @GenericGenerator(name = "snowflakeId", type = SnowflakeIdGenerator.class)
     @Column(name = "id")
     private Long id;
 

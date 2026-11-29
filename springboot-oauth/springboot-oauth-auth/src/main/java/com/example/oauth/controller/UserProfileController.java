@@ -8,14 +8,14 @@ import com.example.oauth.entity.SysUser;
 import com.example.oauth.security.SecurityUser;
 import com.example.oauth.service.UserService;
 import com.example.oauth.vo.UserInfoVO;
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiOperation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Operation;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
-import javax.validation.Valid;
+import jakarta.validation.Valid;
 
 /**
  * 用户自助中心控制器
@@ -26,7 +26,7 @@ import javax.validation.Valid;
 @Slf4j
 @RestController
 @RequestMapping("/user/profile")
-@Api(tags = "用户自助中心接口")
+@Tag(name = "用户自助中心接口")
 public class UserProfileController {
 
     private final UserService userService;
@@ -41,7 +41,7 @@ public class UserProfileController {
      * 查看当前登录用户资料
      */
     @GetMapping
-    @ApiOperation("查看个人资料")
+    @Operation(summary = "查看个人资料")
     public UserInfoVO getProfile() {
         SysUser user = getCurrentUser();
         return userService.buildUserInfoVO(user);
@@ -53,7 +53,7 @@ public class UserProfileController {
      * 修改当前登录用户资料
      */
     @PutMapping
-    @ApiOperation("修改个人资料")
+    @Operation(summary = "修改个人资料")
     public UserInfoVO updateProfile(@Valid @RequestBody ProfileUpdateDTO dto) {
         SecurityUser securityUser = getSecurityUser();
         SysUser updated = userService.updateProfile(securityUser.getUserId(), dto);
@@ -66,7 +66,7 @@ public class UserProfileController {
      * 修改当前登录用户密码（需校验旧密码）
      */
     @PutMapping("/password")
-    @ApiOperation("修改个人密码")
+    @Operation(summary = "修改个人密码")
     public Boolean changePassword(@Valid @RequestBody ChangePasswordDTO dto) {
         SecurityUser securityUser = getSecurityUser();
         userService.changePassword(securityUser.getUserId(), dto);

@@ -58,8 +58,13 @@ public class TokenServiceImpl implements TokenService {
 
     @Override
     public TokenVO generateDualToken(SecurityUser securityUser) {
-        String accessToken = generateToken(securityUser, TOKEN_TYPE_ACCESS, jwtProperties.getAccessExpire());
-        String refreshToken = generateToken(securityUser, TOKEN_TYPE_REFRESH, jwtProperties.getRefreshExpire());
+        return generateDualToken(securityUser, null, null);
+    }
+
+    @Override
+    public TokenVO generateDualToken(SecurityUser securityUser, String clientId, Collection<String> scopes) {
+        String accessToken = generateToken(securityUser, TOKEN_TYPE_ACCESS, jwtProperties.getAccessExpire(), clientId, scopes);
+        String refreshToken = generateToken(securityUser, TOKEN_TYPE_REFRESH, jwtProperties.getRefreshExpire(), clientId, scopes);
 
         // 存储到 Redis（带 TTL）
         String accessKey = ACCESS_KEY_PREFIX + securityUser.getUserId() + ":" + getTokenId(accessToken);
@@ -98,7 +103,7 @@ public class TokenServiceImpl implements TokenService {
                 .claim("tokenType", TOKEN_TYPE_CLIENT)
                 .setIssuedAt(now)
                 .setExpiration(expiration)
-                .signWith(rsaKeyProvider.getPrivateKey(), SignatureAlgorithm.RS256)
+                .signWith(rsaKeyProvider.getPrivateKey(), Jwts.SIG.RS256)
                 .compact();
 
         // 存储到 Redis（带 TTL），便于服务端追踪/吊销
@@ -129,11 +134,11 @@ public class TokenServiceImpl implements TokenService {
         }
 
         try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(rsaKeyProvider.getPublicKey())
+            Claims claims = Jwts.parser()
+                    .verifyWith(rsaKeyProvider.getPublicKey())
                     .build()
-                    .parseClaimsJws(token)
-                    .getBody();
+                    .parseSignedClaims(token)
+                    .getPayload();
 
             String tokenType = claims.get("tokenType", String.class);
             if (!TOKEN_TYPE_ACCESS.equals(tokenType)) {
@@ -177,11 +182,11 @@ public class TokenServiceImpl implements TokenService {
         }
 
         try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(rsaKeyProvider.getPublicKey())
+            Claims claims = Jwts.parser()
+                    .verifyWith(rsaKeyProvider.getPublicKey())
                     .build()
-                    .parseClaimsJws(refreshToken)
-                    .getBody();
+                    .parseSignedClaims(refreshToken)
+                    .getPayload();
 
             String tokenType = claims.get("tokenType", String.class);
             if (!TOKEN_TYPE_REFRESH.equals(tokenType)) {
@@ -208,8 +213,14 @@ public class TokenServiceImpl implements TokenService {
             // 删除 Redis 中的旧 Refresh Token
             redisTemplate.delete(refreshKey);
 
+            // 保留原 client_id / scope claim（OAuth2 授权码模式签发的令牌）
+            String clientId = claims.get("client_id", String.class);
+            String scope = claims.get("scope", String.class);
+            Collection<String> scopes = StringUtils.hasText(scope)
+                    ? Arrays.asList(scope.split(" ")) : null;
+
             // 生成新的双 Token（滑动续期：同时刷新 Refresh Token）
-            TokenVO newTokens = generateDualToken(securityUser);
+            TokenVO newTokens = generateDualToken(securityUser, clientId, scopes);
             log.info("用户 [{}] 刷新 Token 成功", securityUser.getUsername());
             return newTokens;
 
@@ -267,11 +278,11 @@ public class TokenServiceImpl implements TokenService {
         }
         token = removePrefix(token);
         try {
-            return Jwts.parserBuilder()
-                    .setSigningKey(rsaKeyProvider.getPublicKey())
+            return Jwts.parser()
+                    .verifyWith(rsaKeyProvider.getPublicKey())
                     .build()
-                    .parseClaimsJws(token)
-                    .getBody();
+                    .parseSignedClaims(token)
+                    .getPayload();
         } catch (JwtException e) {
             log.warn("Token 解析失败: {}", e.getMessage());
             return null;
@@ -304,11 +315,12 @@ public class TokenServiceImpl implements TokenService {
     /**
      * 生成 JWT Token
      */
-    private String generateToken(SecurityUser user, String tokenType, long expireSeconds) {
+    private String generateToken(SecurityUser user, String tokenType, long expireSeconds,
+                                 String clientId, Collection<String> scopes) {
         Date now = new Date();
         Date expiration = new Date(now.getTime() + expireSeconds * 1000);
 
-        return Jwts.builder()
+        JwtBuilder builder = Jwts.builder()
                 .setId(UUID.randomUUID().toString().replace("-", ""))
                 .setSubject(String.valueOf(user.getUserId()))
                 .claim("userId", user.getUserId())
@@ -318,8 +330,15 @@ public class TokenServiceImpl implements TokenService {
                 .claim("permissions", user.getPermissions())
                 .claim("tokenType", tokenType)
                 .setIssuedAt(now)
-                .setExpiration(expiration)
-                .signWith(rsaKeyProvider.getPrivateKey(), SignatureAlgorithm.RS256)
+                .setExpiration(expiration);
+        // OAuth2 授权码模式：附加 client_id 与 scope claim
+        if (StringUtils.hasText(clientId)) {
+            builder.claim("client_id", clientId);
+        }
+        if (scopes != null && !scopes.isEmpty()) {
+            builder.claim("scope", String.join(" ", scopes));
+        }
+        return builder.signWith(rsaKeyProvider.getPrivateKey(), Jwts.SIG.RS256)
                 .compact();
     }
 
@@ -358,11 +377,11 @@ public class TokenServiceImpl implements TokenService {
      */
     private String getTokenId(String token) {
         try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(rsaKeyProvider.getPublicKey())
+            Claims claims = Jwts.parser()
+                    .verifyWith(rsaKeyProvider.getPublicKey())
                     .build()
-                    .parseClaimsJws(removePrefix(token))
-                    .getBody();
+                    .parseSignedClaims(removePrefix(token))
+                    .getPayload();
             return claims.getId();
         } catch (JwtException e) {
             return "";
@@ -374,11 +393,11 @@ public class TokenServiceImpl implements TokenService {
      */
     private Long getRemainingExpiration(String token) {
         try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(rsaKeyProvider.getPublicKey())
+            Claims claims = Jwts.parser()
+                    .verifyWith(rsaKeyProvider.getPublicKey())
                     .build()
-                    .parseClaimsJws(token)
-                    .getBody();
+                    .parseSignedClaims(token)
+                    .getPayload();
             long remaining = (claims.getExpiration().getTime() - System.currentTimeMillis()) / 1000;
             return remaining > 0 ? remaining : 0L;
         } catch (JwtException e) {
@@ -399,11 +418,11 @@ public class TokenServiceImpl implements TokenService {
      */
     private void removeFromRedis(String token, String tokenType) {
         try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(rsaKeyProvider.getPublicKey())
+            Claims claims = Jwts.parser()
+                    .verifyWith(rsaKeyProvider.getPublicKey())
                     .build()
-                    .parseClaimsJws(token)
-                    .getBody();
+                    .parseSignedClaims(token)
+                    .getPayload();
             Long userId = claims.get("userId", Long.class);
             String jti = claims.getId();
             String key = (TOKEN_TYPE_ACCESS.equals(tokenType) ? ACCESS_KEY_PREFIX : REFRESH_KEY_PREFIX) + userId + ":" + jti;

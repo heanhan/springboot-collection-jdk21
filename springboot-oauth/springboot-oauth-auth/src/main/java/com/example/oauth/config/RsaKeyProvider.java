@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-import javax.annotation.PostConstruct;
+import jakarta.annotation.PostConstruct;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -59,8 +59,6 @@ public class RsaKeyProvider {
                 this.privateKey = (RSAPrivateKey) kp.getPrivate();
                 this.publicKey = (RSAPublicKey) kp.getPublic();
                 log.warn("未配置 jwt.rsa 密钥，已自动生成 RSA 密钥对（仅供开发/测试，重启后失效；生产环境请配置固定密钥）。kid={}", keyId);
-                log.warn("自动生成公钥 Base64(X.509): {}", Base64.getEncoder().encodeToString(publicKey.getEncoded()));
-                log.warn("自动生成私钥 Base64(PKCS#8): {}", Base64.getEncoder().encodeToString(privateKey.getEncoded()));
             }
         } catch (Exception e) {
             throw new IllegalStateException("初始化 RSA 密钥失败: " + e.getMessage(), e);

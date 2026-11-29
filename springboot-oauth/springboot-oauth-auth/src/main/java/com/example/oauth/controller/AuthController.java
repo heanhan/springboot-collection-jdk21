@@ -16,9 +16,8 @@ import com.example.oauth.vo.CaptchaVO;
 import com.example.oauth.vo.MenuVO;
 import com.example.oauth.vo.TokenVO;
 import com.example.oauth.vo.UserInfoVO;
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiOperation;
-import io.swagger.annotations.ApiParam;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Operation;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -29,7 +28,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import javax.validation.Valid;
+import jakarta.validation.Valid;
 import java.util.List;
 
 /**
@@ -40,7 +39,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/auth")
-@Api(tags = "认证授权接口")
+@Tag(name = "认证授权接口")
 public class AuthController {
 
     private final AuthenticationManager authenticationManager;
@@ -70,7 +69,7 @@ public class AuthController {
      * 获取图形验证码（返回 captchaKey + Base64 图片）
      */
     @GetMapping("/captcha")
-    @ApiOperation("获取图形验证码")
+    @Operation(summary = "获取图形验证码")
     public CaptchaVO captcha() {
         return captchaService.generate();
     }
@@ -85,7 +84,7 @@ public class AuthController {
      * 此方法处理 JSON 方式的登录请求。
      */
     @PostMapping("/login")
-    @ApiOperation("用户名密码登录（JSON）")
+    @Operation(summary = "用户名密码登录（JSON）")
     public TokenVO login(@Valid @RequestBody LoginDTO loginDTO) {
         String username = loginDTO.getUsername();
 
@@ -136,7 +135,7 @@ public class AuthController {
      * 用户自助注册（返回注册成功的用户 ID）
      */
     @PostMapping("/register")
-    @ApiOperation("用户自助注册")
+    @Operation(summary = "用户自助注册")
     public Long register(@Valid @RequestBody RegisterDTO registerDTO) {
         SysUser user = userService.register(registerDTO);
         return user.getId();
@@ -148,7 +147,7 @@ public class AuthController {
      * 刷新 Token（滑动续期）
      */
     @PostMapping("/refresh")
-    @ApiOperation("刷新 Token")
+    @Operation(summary = "刷新 Token")
     public TokenVO refresh(@Valid @RequestBody RefreshTokenDTO refreshDTO) {
         TokenVO tokenVO = tokenService.refreshAccessToken(refreshDTO.getRefreshToken());
         if (tokenVO == null) {
@@ -167,7 +166,7 @@ public class AuthController {
      * 获取当前登录用户信息及权限
      */
     @GetMapping("/current")
-    @ApiOperation("获取当前登录用户信息")
+    @Operation(summary = "获取当前登录用户信息")
     public UserInfoVO currentUser() {
         SecurityUser securityUser = getSecurityUser();
         SysUser sysUser = userService.findById(securityUser.getUserId());
@@ -183,7 +182,7 @@ public class AuthController {
      * 获取当前用户菜单树
      */
     @GetMapping("/menus")
-    @ApiOperation("获取当前用户菜单树")
+    @Operation(summary = "获取当前用户菜单树")
     public List<MenuVO> menus() {
         SecurityUser securityUser = getSecurityUser();
         return userService.getUserMenuTree(securityUser.getUserId());

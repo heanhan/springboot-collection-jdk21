@@ -1,9 +1,10 @@
 package com.example.oauth.entity;
 
 import lombok.Data;
+import com.example.oauth.config.SnowflakeIdGenerator;
 import org.hibernate.annotations.GenericGenerator;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 import java.io.Serializable;
 import java.util.Date;
 
@@ -23,7 +24,7 @@ public class OAuthClient implements Serializable {
 
     @Id
     @GeneratedValue(generator = "snowflakeId")
-    @GenericGenerator(name = "snowflakeId", strategy = "com.example.oauth.config.SnowflakeIdGenerator")
+    @GenericGenerator(name = "snowflakeId", type = SnowflakeIdGenerator.class)
     @Column(name = "id")
     private Long id;
 
@@ -43,9 +44,13 @@ public class OAuthClient implements Serializable {
     @Column(name = "scopes", length = 256)
     private String scopes;
 
-    /** 授权模式（逗号分隔，当前支持 client_credentials） */
+    /** 授权模式（逗号分隔，支持 authorization_code / refresh_token / client_credentials） */
     @Column(name = "grant_types", length = 128)
     private String grantTypes;
+
+    /** 授权码模式回调地址（逗号分隔，精确匹配） */
+    @Column(name = "redirect_uris", length = 512)
+    private String redirectUris;
 
     /** Access Token 有效期（秒），为空则使用全局默认值 */
     @Column(name = "access_token_validity")

@@ -104,5 +104,6 @@ INSERT INTO `sys_role_menu` (`role_id`, `menu_id`) VALUES
 
 -- ==================== OAuth 客户端种子数据 ====================
 -- client_id = demo-client，client_secret 明文 = admin123（BCrypt 存储，仅供演示）
-INSERT INTO `oauth_client` (`id`, `client_id`, `client_secret`, `client_name`, `scopes`, `grant_types`, `access_token_validity`, `status`, `create_time`) VALUES
-(5001, 'demo-client', '$2a$10$FZJaZMzUYI5gOg3I7vlM/OC/0yFanhFhU11L8KNB6NFKkfXMieIXm', '演示客户端', 'read,write', 'client_credentials', 3600, 1, NOW());
+-- 开通全部三种授权模式，回调地址供外部系统以标准 OAuth2 客户端接入
+INSERT INTO `oauth_client` (`id`, `client_id`, `client_secret`, `client_name`, `scopes`, `grant_types`, `redirect_uris`, `access_token_validity`, `status`, `create_time`) VALUES
+(5001, 'demo-client', '$2a$10$FZJaZMzUYI5gOg3I7vlM/OC/0yFanhFhU11L8KNB6NFKkfXMieIXm', '演示客户端', 'read,write', 'authorization_code,refresh_token,client_credentials', 'http://127.0.0.1:9100/login/oauth2/code/oauth-center', 3600, 1, NOW());

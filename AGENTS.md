@@ -50,6 +50,20 @@
 - `application.yml` 只放端口、应用名、`spring.profiles.active` 等公共项；环境差异配置放 `application-dev.yml` / `application-prod.yml`。
 - 各模块使用独立端口（见 README 模块总览表），避免同时启动冲突；需要路径隔离的模块配置 `server.servlet.context-path`。
 
+## 本地中间件环境（开发用）
+
+公共中间件部署在本地虚拟机 `172.16.75.105`，各模块 dev 环境统一连接该地址：
+
+| 中间件 | 地址 / 端口 | 用途与说明 |
+| --- | --- | --- |
+| MySQL | `172.16.75.105:3306` | 业务数据库；oauth 模块使用 `oauth_auth` 库（连接串含 `createDatabaseIfNotExist=true` 自动建库） |
+| Redis | `172.16.75.105:6379` | 缓存 / 双 Token / 分布式锁等，默认 database 0 |
+| Nacos | 服务端 `172.16.75.105:8848`（gRPC `9848`）；管理平台 `http://172.16.75.105:8080/` | Nacos 3.x，服务注册发现；oauth-auth-service 已接入（仅注册，不接配置中心） |
+
+- 连接账号与密码：MySQL / Redis 见 `springboot-oauth/springboot-oauth-auth/src/main/resources/application-dev.yml`（已按字面量约定写入）；Nacos 管理平台为安装默认账号。新增模块接入时直接复用该配置文件的连接信息，不另行记录凭据。
+- Nacos 3.x 服务端已移除 v1 查询 API（返回 501）；确认服务实例用管理平台或 `GET /nacos/v3/admin/ns/instance/list?serviceName=<服务名>`。
+- 以上为本地开发环境信息；生产凭据仍遵守「配置文件」一节约定，不得写入文档或提交 Git。
+
 ## 测试
 
 - 项目中不得新增、保留或生成测试代码。

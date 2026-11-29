@@ -14,19 +14,20 @@ spring:
       connection-timeout: 30000
       pool-name: OAuthAuthHikariCP
 
-  # Redis 配置
-  redis:
-    host: 172.16.75.105
-    port: 6379
-    database: 0
-    password: abcd@123456
-    lettuce:
-      pool:
-        max-active: 8
-        max-idle: 8
-        min-idle: 0
-        max-wait: -1ms
-      timeout: 5000ms
+  # Redis 配置（Boot 3.x 配置前缀为 spring.data.redis）
+  data:
+    redis:
+      host: 172.16.75.105
+      port: 6379
+      database: 0
+      password: abcd@123456
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
+        timeout: 5000ms
 
 # JPA 开发环境额外配置
   jpa:
