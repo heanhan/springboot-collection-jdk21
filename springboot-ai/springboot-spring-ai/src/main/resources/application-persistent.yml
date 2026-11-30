@@ -1,0 +1,20 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    show-sql: false
+
+app:
+  persistence:
+    mysql:
+      url: jdbc:mysql://172.16.75.105:3306/spring_ai?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+      username: root
+      driver-class-name: com.mysql.cj.jdbc.Driver
+    pgvector:
+      url: jdbc:postgresql://172.16.75.106:5432/spring_ai
+      username: postgres
+      driver-class-name: org.postgresql.Driver
+      table-name: spring_ai_knowledge_vector
+      dimensions: 1024
+      initialize-schema: true

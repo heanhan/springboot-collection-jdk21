@@ -186,7 +186,7 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 
 | 子模块 | 技术栈 | 说明 |
 |---|---|---|
-| springboot-spring-ai | Spring AI 1.0.0 | Spring AI 接入示例 |
+| springboot-spring-ai | Spring AI 2.1.0 / Spring Boot 4.2.0 | 基础问答、SSE、Embedding、模型检查、Tool Calling 与结构化输出探测（8088） |
 | springboot-langchain4j | LangChain4j 1.0.0 | LangChain4j Chat 示例（9620） |
 | springboot-ai-alibaba-items / hello | Spring AI Alibaba（DashScope） | 通义模型对话入门（8080） |
 | springboot-ai-alibaba-items / tcm | Spring AI Alibaba | 中医多智能体示例（resources/agents 配置） |

@@ -1,0 +1,22 @@
+server:
+  port: 8088
+
+spring:
+  application:
+    name: springboot-spring-ai
+  profiles:
+    active: memory
+  ai:
+    model:
+      chat: openai
+      embedding: openai
+    openai:
+      # Spring AI 2.1 使用官方 OpenAI SDK，base-url 需要完整保留 /v1。
+      base-url: http://127.0.0.1:8000/v1
+      api-key: qwertyuiop
+      timeout: 120s
+      max-retries: 1
+      chat:
+        model: Qwen3.6-35B-A3B-5bit
+      embedding:
+        model: Qwen3-Embedding-0.6B
