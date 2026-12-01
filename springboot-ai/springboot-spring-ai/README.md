@@ -1,6 +1,6 @@
 # springboot-spring-ai
 
-面向有 JDK 8 经验的 Java 开发者的 Spring AI 学习项目。示例使用显式 Java 语法和中文注释，覆盖从基础模型调用到 RAG、会话记忆、数据库持久化及可观测性的完整路径。
+面向有 JDK 8 经验的 Java 开发者的 Spring AI 学习项目。示例使用显式 Java 语法和中文注释，覆盖从基础模型调用到 RAG、会话记忆、数据库持久化、MCP 与可观测性的完整路径。
 
 ## 1. 技术栈与运行模式
 
@@ -78,7 +78,7 @@ java -jar springboot-ai/springboot-spring-ai/target/springboot-spring-ai.jar \
 | 2 | 文档切分、内存向量检索、知识整理、手动 RAG | `TextChunker`、`InMemoryCosineVectorStore`、`KnowledgeOrganizationService`、`KnowledgeAssistantService` |
 | 3 | 多轮会话、消息窗口、历史查询、会话删除 | `SessionConfiguration`、`ConversationService`、`JpaSessionRepository` |
 | 4 | MySQL + JPA、PostgreSQL + pgvector、重启持久化 | `PersistenceConfiguration`、`JpaKnowledgeDocumentRepository`、`PgVectorKnowledgeVectorStore` |
-| 5 | MCP 工具、Actuator 与 Micrometer Observation | 见后续章节 |
+| 5 | MCP 工具服务与客户端、Actuator、Micrometer Observation、Prometheus | `KnowledgeMcpTools`、`McpClientLearningService`、`McpClientController` |
 
 ### 3.1 第一阶段：理解模型抽象
 
@@ -214,6 +214,55 @@ Spring AI 2.1 已弃用旧的 `ChatMemory` 系列 API。本项目使用：
 
 会话事件采用追加式写入。`appendEvent` 先锁定会话行，再写入事件并增加版本号；`appendEvents` 还会校验 `expectedVersion`，避免并发请求覆盖彼此的事件。
 
+### 3.5 第五阶段：理解 MCP 与 Observation
+
+#### MCP Server：把知识库能力暴露给外部智能体
+
+Spring AI 2.1 的 MCP Server 使用 Streamable HTTP，默认端点是 `/mcp`。本项目只暴露两个只读工具：
+
+| 工具 | 作用 | 主要参数 |
+|---|---|---|
+| `search_knowledge` | 检索知识片段，返回标题、内容和相似度 | `query`、可选 `topK` |
+| `get_knowledge_stats` | 返回文档数、片段数和向量数 | 无 |
+
+工具实现位于 `mcp/KnowledgeMcpTools.java`，内部仍调用原有 `KnowledgeBaseService`，因此内存模式和持久化模式共用同一套业务逻辑。工具annotation声明了 `readOnlyHint=true`，帮助 MCP 客户端识别只读操作。
+
+#### MCP Client：观察标准协议握手
+
+学习接口位于 `/api/ai/mcp`：
+
+```bash
+curl http://127.0.0.1:8088/api/ai/mcp/info
+curl http://127.0.0.1:8088/api/ai/mcp/tools
+curl -X POST http://127.0.0.1:8088/api/ai/mcp/tools/call \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"get_knowledge_stats","arguments":{}}'
+```
+
+`McpClientLearningService` 每次请求创建独立 MCP 会话，依次执行 `initialize()`、工具列表或工具调用，最后关闭客户端。这样可以直接观察协议握手，也避免应用启动时连接自身 Server 造成初始化顺序问题。当前本地 SDK 与服务端协商的协议版本为 `2025-11-25`。
+
+#### Observation：用指标回答“模型调用发生了什么”
+
+Actuator 提供 `ObservationRegistry`，Micrometer 把 Spring AI 的观测事件转换为指标，Prometheus Registry 负责导出：
+
+```bash
+curl http://127.0.0.1:8088/actuator/metrics
+curl http://127.0.0.1:8088/actuator/prometheus
+```
+
+真实调用 Chat 与 Embedding 后，可以观察到以下指标：
+
+| Prometheus 指标 | 含义 |
+|---|---|
+| `gen_ai_client_operation_seconds_count` | 模型操作次数 |
+| `gen_ai_client_operation_seconds_sum` | 模型操作累计耗时 |
+| `gen_ai_client_operation_seconds_max` | 单次模型操作最大耗时 |
+| `gen_ai_client_token_usage_total` | 按 `input`、`output`、`total` 分类的 Token 用量 |
+
+常用标签包括 `gen_ai_operation_name`、`gen_ai_request_model`、`gen_ai_response_model`、`gen_ai_system` 和 `error`。RAG 检索会产生 `embedding` 指标，最终回答会产生 `chat` 指标，因此可以分别分析两个模型的调用次数、延迟和成本。
+
+`management` 必须是 `application.yml` 的根级节点；如果误缩进到 `spring` 下，端点暴露配置会绑定到 `spring.management.*`，表现为只暴露默认的 health 端点。
+
 ## 4. 建议的源码阅读顺序
 
 1. `controller/ChatController.java`：先看 HTTP 边界。
@@ -226,6 +275,9 @@ Spring AI 2.1 已弃用旧的 `ChatMemory` 系列 API。本项目使用：
 8. `repository/session/JpaSessionRepository.java`：理解事件持久化。
 9. `config/PersistenceConfiguration.java`：理解双数据源与向量存储装配。
 10. `knowledge/PgVectorKnowledgeVectorStore.java`：理解 Spring AI 向量存储适配。
+11. `mcp/KnowledgeMcpTools.java`：理解如何把已有 Service 暴露为 MCP 工具。
+12. `mcp/McpClientLearningService.java`：理解 MCP 客户端握手、调用与资源关闭。
+13. `src/main/resources/application.yml`：把模型、MCP、Actuator 与本地客户端配置放在一起阅读。
 
 ## 5. 当前验证结果
 
@@ -238,6 +290,11 @@ Spring AI 2.1 已弃用旧的 `ChatMemory` 系列 API。本项目使用：
 - Embedding 检索能够召回对应片段。
 - 同一会话两轮问答能够记住昵称，历史接口返回 4 条消息。
 - 应用重启后，知识文档、向量和会话历史仍然存在，第三轮仍能回忆起昵称。
+- `memory` 模式完成文档入库、知识整理、向量检索、RAG 问答、两轮会话和 MCP 工具调用。
+- `persistent` 模式完成数据库检索、MCP 工具调用、会话保存与应用重启后的记忆恢复。
+- MCP 初始化成功，工具列表包含 `search_knowledge` 与 `get_knowledge_stats`，两个工具均调用成功。
+- `/actuator/metrics` 与 `/actuator/prometheus` 均返回 200。
+- Chat 与 Embedding 均产生 `gen_ai_client_operation_seconds_*` 指标；Chat 产生输入、输出和总 Token 指标，Embedding 产生输入 Token 指标。
 - 资源配置文件中未使用 `${...}` 占位符，数据库密码未写入配置文件。
 
 ## 6. 学习项目的边界
@@ -246,4 +303,5 @@ Spring AI 2.1 已弃用旧的 `ChatMemory` 系列 API。本项目使用：
 - `findByMetadata` 当前在内存中过滤会话元数据，`findEvents` 先读取全部事件再应用过滤器，适合学习，不适合大数据量生产场景。
 - Session 持久化保存文本、元数据和 Tool Calling 数据；多模态 Media、Reasoning Part 等复杂内容尚未完整持久化。
 - pgvector 的表名来自可信配置，不是用户输入。
+- MCP Server 当前面向本地学习环境，未增加生产级鉴权；部署到共享网络前应补充访问控制。
 - 本地演示配置不包含生产级鉴权、限流、审计和密钥管理能力。

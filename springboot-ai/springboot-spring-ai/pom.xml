@@ -84,6 +84,23 @@
             <artifactId>spring-ai-starter-vector-store-pgvector</artifactId>
         </dependency>
 
+        <!-- 第 5 阶段：MCP 只使用 Spring MVC 服务端，避免混入 WebFlux 传输。 -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+        </dependency>
+
+        <!-- 第 5 阶段：Actuator 提供 ObservationRegistry，Prometheus 暴露指标。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
         <!-- 兼容包传递 Fastjson2，与仓库其他模块的 JSON 技术保持一致。 -->
         <dependency>
             <groupId>com.alibaba</groupId>

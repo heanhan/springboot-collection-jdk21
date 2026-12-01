@@ -20,3 +20,38 @@ spring:
         model: Qwen3.6-35B-A3B-5bit
       embedding:
         model: Qwen3-Embedding-0.6B
+    mcp:
+      server:
+        name: spring-ai-knowledge-server
+        version: 1.0.0
+        protocol: STREAMABLE
+        type: SYNC
+        request-timeout: 30s
+        instructions: 提供本地知识库的只读检索和统计能力。
+        capabilities:
+          tool: true
+          resource: false
+          prompt: false
+          completion: false
+        streamable-http:
+          mcp-endpoint: /mcp
+          disallow-delete: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - metrics
+          - prometheus
+  metrics:
+    tags:
+      application: springboot-spring-ai
+
+app:
+  mcp:
+    client:
+      # 默认连接本应用的 MCP Server，用来观察一次完整的客户端握手与工具调用。
+      endpoint: http://127.0.0.1:8088/mcp
+      request-timeout: 30s
+      initialization-timeout: 10s

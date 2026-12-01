@@ -186,13 +186,13 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 
 | 子模块 | 技术栈 | 说明 |
 |---|---|---|
-| springboot-spring-ai | Spring AI 2.1.0 / Spring Boot 4.2.0 | 基础问答、SSE、Embedding、模型检查、Tool Calling 与结构化输出探测（8088） |
+| springboot-spring-ai | Spring AI 2.1.0 / Spring Boot 4.2.0 | 知识问答与知识整理学习项目：基础问答、SSE、Embedding、知识检索与 RAG、Session 会话记忆、MySQL/JPA + pgvector 持久化、MCP Server/Client、Observation 与 Prometheus 指标（8088） |
 | springboot-langchain4j | LangChain4j 1.0.0 | LangChain4j Chat 示例（9620） |
 | springboot-ai-alibaba-items / hello | Spring AI Alibaba（DashScope） | 通义模型对话入门（8080） |
 | springboot-ai-alibaba-items / tcm | Spring AI Alibaba | 中医多智能体示例（resources/agents 配置） |
 | springboot-agent-scope | AgentScope Java 2.0.4 | **旅游多智能体 + RAG**：路由 Agent → 专家 Agent → 汇总 Agent；知识正文 MySQL + JPA，向量检索 PostgreSQL pgvector（应用层 JDBC），Embedding 走 OpenAI 兼容接口；两层长期记忆本地文件存储 |
 
-agent-scope 拆分 `springboot-agent-scope-api`（公共请求 / 响应模型）与 `springboot-agent-scope-travel`（业务实现），学习文档见 [模块 README](springboot-ai/springboot-agent-scope/README.md) 与其 `docs/` 目录（架构、开发指南、RAG、长期记忆四篇）。
+springboot-spring-ai 的五个学习阶段、接口清单、源码阅读顺序和联调记录见 [Spring AI 学习模块 README](springboot-ai/springboot-spring-ai/README.md)。agent-scope 拆分 `springboot-agent-scope-api`（公共请求 / 响应模型）与 `springboot-agent-scope-travel`（业务实现），学习文档见 [模块 README](springboot-ai/springboot-agent-scope/README.md) 与其 `docs/` 目录（架构、开发指南、RAG、长期记忆四篇）。
 
 ---
 
@@ -258,3 +258,4 @@ interfaces → application → domain ← infrastructure
 - [DDD 项目 README](springboot-ddd-project/README.md) —— 服务划分、分层规范、代码约定
 - [DDD 新手指南](springboot-ddd-project/docs/ddd-beginner-guide.md) / [运行与验收手册](springboot-ddd-project/docs/operations.md)
 - [AgentScope README](springboot-ai/springboot-agent-scope/README.md) 及 `docs/` 四篇学习文档
+- [Spring AI 学习模块 README](springboot-ai/springboot-spring-ai/README.md) —— 五阶段知识问答、会话记忆、持久化、MCP 与可观测性实战
