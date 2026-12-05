@@ -58,7 +58,7 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 | springboot-redisson | 8440 | Redisson 分布式锁 / 库存扣减 | [README](springboot-redisson/README.md) |
 | springboot-rocketmq | 11001 / 11002 | RocketMQ 生产 / 消费全场景 + 消息可靠性落库 | [README](springboot-rocketmq/README.md) |
 | springboot-elasticsearch | 9070 | ES 7.17.20（Repository / REST client / java client） | [README](springboot-elasticsearch/README.md) |
-| springboot-minio | 8990 | MinIO 对象存储文件上传下载 | [README](springboot-minio/README.md) |
+| springboot-minio | 8990 | MinIO 对象存储 Spring Boot 学习教程：桶、上传下载、预览、Range、预签名、直传、分片、缩略图、元数据、生命周期 | [README](springboot-minio/README.md) |
 | springboot-oauth | 9000 | OAuth2 授权中心（授权码 SSO + 双 Token）+ Vue3 管理前端 | [README](springboot-oauth/README.md) |
 | springboot-gateway | 8080 | Spring Cloud Gateway 统一入口、可配置统一鉴权（JWK 验签 + 白名单）、Nacos 负载均衡、CORS 与 Redis 限流 | [README](springboot-gateway/README.md) |
 | springboot-portal | 9100（context-path `/portal`） | 企业门户：应用接入、SSO、消息待办、收藏、审计与监控 | [README](springboot-portal/README.md) |
@@ -147,7 +147,10 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 - ES 7.17.20，三种访问方式并存：Spring Data Repository（`DiscussPostRepository`）、REST 客户端工具（`ElasticsearchUtils`）、自定义 DAO（`ShopDao/Impl`，复杂检索）。
 
 ### springboot-minio
-- MinIO 8.5.2 文件上传下载（`FileController`），配合 `mino-springboot-starter` 使用。
+- MinIO 8.5.2 对象存储 Spring Boot 学习模块，按“桶管理、上传场景、对象查看、对象维护、临时访问、分片上传、图片头像、元数据标签版本、旧接口兼容”分组提供示例接口。
+- 保留历史 `/file/*` 路径，内部已迁移到 `MinioBucketService`、`MinioObjectService`、`MinioAccessService` 等新服务层；教程入口为 `/tutorial/index`、`/tutorial/config`、`/tutorial/init-buckets`。
+- 覆盖真实项目常见能力：文本/表单/批量/流式/本地文件上传、CSV 报表生成、对象列表与目录浏览、下载/预览/HTTP Range 分段、复制到本地、回收站软删除、预签名 GET/PUT、浏览器表单直传、匿名公共读、大文件分片合并、头像缩略图、用户元数据、对象标签、版本历史、生命周期和容量统计。
+- 配置拆为两层：`minio.*` 给公共 starter 创建 `MinioClient`，`minio-tutorial.*` 给教程业务场景指定示例桶、上传限制、分片大小、本地目录和文件类型白名单。详见 [模块 README](springboot-minio/README.md)。
 
 ---
 

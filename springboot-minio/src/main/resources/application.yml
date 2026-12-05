@@ -3,3 +3,27 @@ spring:
     active: dev
   application:
     name: springboot-minio
+  servlet:
+    multipart:
+      # 单个文件最大 200MB，略大于教程默认 maxUploadSize，便于演示“应用层限制”和“容器层限制”的区别。
+      max-file-size: 200MB
+      # 整个 multipart 请求最大 300MB，覆盖多文件上传场景。
+      max-request-size: 300MB
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
+
+logging:
+  level:
+    com.example.minio: debug
+    io.minio: info

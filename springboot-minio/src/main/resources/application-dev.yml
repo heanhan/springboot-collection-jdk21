@@ -1,14 +1,92 @@
 server:
   port: 8990
-# DataSource Config
-#minio配置
-minio:
-  #对象存储服务的URL
-  url: http://172.16.75.105:9000
-  #Access key账户
-  accessKey: root
-  #Secret key密码
-  secretKey: 12345678
+  servlet:
+    context-path: /
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
 
-  #默认的桶
+# MinIO SDK 基础连接配置，由 mino-springboot-starter 读取并创建 MinioClient。
+minio:
+  # 对象存储服务 URL。本机开发环境部署在 172.16.75.105:9000。
+  url: http://172.16.75.105:9000
+  # Access key：本地开发账号。
+  accessKey: root
+  # Secret key：本地开发密码。生产环境不得写在本文件，应交给部署平台密钥管理。
+  secretKey: 12345678
+  # 默认桶，保持和旧示例一致。
   bucketName: default-buckets
+
+# springboot-minio 学习教程自己的业务配置。
+# 这些值不进入公共 starter，只服务于本模块的多个使用场景示例。
+minio-tutorial:
+  # 浏览器/客户端访问 MinIO 的地址。如果生产环境通过 Nginx/CDN 暴露对象存储，这里应改成公网地址。
+  publicBaseUrl: http://172.16.75.105:9000
+  # 默认业务桶，适合普通上传演示。
+  defaultBucket: default-buckets
+  # 头像桶，演示 avatar/{userId}/avatar.png 这类对象命名。
+  avatarBucket: minio-avatar
+  # 文档附件桶，演示合同、发票、审批附件等业务文件。
+  documentBucket: minio-document
+  # 公共桶，演示匿名直链访问公共图片/静态资源。
+  publicBucket: minio-public
+  # 临时桶，演示上传后自动清理、生命周期规则。
+  tempBucket: minio-temp
+  # 导出桶，演示报表中心生成 CSV/Excel 后供用户下载。
+  exportBucket: minio-export
+  # 分片上传临时桶，演示大文件分片暂存和合并。
+  chunkBucket: minio-chunk
+  # 服务器本地示例文件目录，用于演示“文件已经在应用服务器上，再上传到 MinIO”。
+  localFileRoot: /tmp/springboot-minio/local-files
+  # 服务器本地下载目录，用于演示“从 MinIO 下载到应用服务器”。
+  downloadRoot: /tmp/springboot-minio/downloads
+  # 应用层允许单个上传接口通过的最大字节数：20MB。
+  maxUploadSize: 20971520
+  # 手工分片上传每片大小：6MB，必须大于等于 S3/MinIO 分片最小 5MiB。
+  chunkPartSize: 6291456
+  # 教程保守限制单次合并最多 1000 片；S3 multipart 上限通常是 10000 片。
+  maxChunkCount: 1000
+  # 预签名 URL 默认有效期：10 分钟。
+  presignDefaultSeconds: 600
+  # 预签名 URL 最大有效期：7 天。MinIO/S3 通常不允许超过 7 天。
+  presignMaxSeconds: 604800
+  # 文本预览最多返回 256KB，避免大文件一次性占用请求内存。
+  maxTextPreviewBytes: 262144
+  # 头像缩略图边长：128px。
+  thumbnailSize: 128
+  # 通用业务上传允许的后缀，学习时可按业务进一步收紧。
+  allowedExtensions:
+    - jpg
+    - jpeg
+    - png
+    - gif
+    - webp
+    - svg
+    - pdf
+    - doc
+    - docx
+    - xls
+    - xlsx
+    - ppt
+    - pptx
+    - txt
+    - md
+    - csv
+    - json
+    - xml
+    - zip
+    - mp3
+    - mp4
+  # 图片/头像上传允许的后缀。
+  allowedImageExtensions:
+    - jpg
+    - jpeg
+    - png
+    - gif
+    - webp
+
+logging:
+  level:
+    com.example.minio: debug
+    io.minio: info

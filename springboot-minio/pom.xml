@@ -27,4 +27,26 @@
         </dependency>
 
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <!-- 显式声明唯一可执行入口，符合仓库内所有 Spring Boot 模块的打包约定 -->
+                    <mainClass>com.example.minio.MinioApplication</mainClass>
+                    <finalName>springboot-minio</finalName>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <!-- 将普通 jar 重新打包为 Spring Boot fat jar，可直接 java -jar 启动 -->
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>
