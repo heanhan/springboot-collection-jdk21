@@ -1,0 +1,38 @@
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  TenantAccountMapper XML。
+  表名以 mp_tenant_ 开头，多租户插件会自动追加 tenant_id 条件。
+  学习者可以在 SQL 日志里观察这条 XML 被改写后的最终 SQL。
+-->
+<mapper namespace="com.example.mybatis.mapper.TenantAccountMapper">
+
+    <resultMap id="BaseTenantAccountResultMap" type="com.example.mybatis.entity.TenantAccount">
+        <id column="id" property="id"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="account_no" property="accountNo"/>
+        <result column="account_name" property="accountName"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="deleted" property="deleted"/>
+        <result column="version" property="version"/>
+    </resultMap>
+
+    <select id="selectByKeyword" resultMap="BaseTenantAccountResultMap">
+        SELECT id, tenant_id, account_no, account_name, create_time, update_time,
+               create_by, update_by, deleted, version
+        FROM mp_tenant_account
+        <where>
+            deleted = 0
+            <if test="keyword != null and keyword != ''">
+                AND (account_no LIKE CONCAT('%', #{keyword}, '%') OR account_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY id ASC
+    </select>
+
+</mapper>

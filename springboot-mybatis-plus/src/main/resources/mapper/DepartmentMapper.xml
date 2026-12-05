@@ -1,0 +1,54 @@
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  DepartmentMapper XML。
+  这里主要演示两类 SQL：
+  1. 普通分页查询：XML 不写 limit，分页插件会根据 Page/IPage 自动追加。
+  2. 聚合统计：部门表 LEFT JOIN 员工表，GROUP BY 得到人数和平均薪资。
+-->
+<mapper namespace="com.example.mybatis.mapper.DepartmentMapper">
+
+    <resultMap id="BaseDepartmentResultMap" type="com.example.mybatis.entity.Department">
+        <id column="id" property="id"/>
+        <result column="dept_name" property="deptName"/>
+        <result column="parent_id" property="parentId"/>
+        <result column="leader" property="leader"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="deleted" property="deleted"/>
+        <result column="version" property="version"/>
+    </resultMap>
+
+    <select id="selectDeptPage" resultMap="BaseDepartmentResultMap">
+        SELECT id, dept_name, parent_id, leader, create_time, update_time, create_by, update_by, deleted, version
+        FROM mp_dept
+        <where>
+            deleted = 0
+            <if test="keyword != null and keyword != ''">
+                AND dept_name LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+        </where>
+        ORDER BY parent_id ASC, id ASC
+    </select>
+
+    <select id="selectWithEmployeeCount" resultType="com.example.mybatis.model.vo.DepartmentCountVo">
+        SELECT
+            d.id AS deptId,
+            d.dept_name AS deptName,
+            COUNT(e.id) AS employeeCount,
+            AVG(e.salary) AS avgSalary
+        FROM mp_dept d
+        LEFT JOIN mp_employee e ON e.dept_id = d.id AND e.deleted = 0
+        WHERE d.deleted = 0
+        <if test="keyword != null and keyword != ''">
+            AND d.dept_name LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        GROUP BY d.id, d.dept_name
+        ORDER BY employeeCount DESC, d.id ASC
+    </select>
+
+</mapper>

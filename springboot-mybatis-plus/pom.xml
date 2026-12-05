@@ -30,15 +30,36 @@
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
         </dependency>
 
-        <!--druid 的坐标-->
+        <!--druid 的坐标：Boot 3 下必须用 3-starter，否则 application-dev.yml 里的
+            spring.datasource.druid.* 连接池参数与 /druid 监控页都不会生效（实际池退回 HikariCP）-->
         <dependency>
             <groupId>com.alibaba</groupId>
-            <artifactId>druid-spring-boot-starter</artifactId>
+            <artifactId>druid-spring-boot-3-starter</artifactId>
         </dependency>
 
 
 
     </dependencies>
 
+    <build>
+        <finalName>springboot-mybatis-plus</finalName>
+        <plugins>
+            <!-- 可执行模块统一 repackage，显式 mainClass，便于 java -jar 直接运行学习接口 -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>com.example.mybatis.MybatisPlusApplication</mainClass>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

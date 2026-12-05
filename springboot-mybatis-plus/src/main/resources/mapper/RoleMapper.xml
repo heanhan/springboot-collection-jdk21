@@ -1,0 +1,32 @@
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  RoleMapper XML。
+  RBAC 的经典查询：employee -> employee_role -> role。
+-->
+<mapper namespace="com.example.mybatis.mapper.RoleMapper">
+
+    <resultMap id="BaseRoleResultMap" type="com.example.mybatis.entity.Role">
+        <id column="id" property="id"/>
+        <result column="role_code" property="roleCode"/>
+        <result column="role_name" property="roleName"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="deleted" property="deleted"/>
+        <result column="version" property="version"/>
+    </resultMap>
+
+    <select id="selectRolesByEmployeeId" resultMap="BaseRoleResultMap">
+        SELECT r.id, r.role_code, r.role_name, r.create_time, r.update_time, r.create_by, r.update_by, r.deleted, r.version
+        FROM mp_role r
+        INNER JOIN mp_employee_role er ON er.role_id = r.id AND er.deleted = 0
+        WHERE er.employee_id = #{employeeId}
+          AND r.deleted = 0
+        ORDER BY r.id ASC
+    </select>
+
+</mapper>

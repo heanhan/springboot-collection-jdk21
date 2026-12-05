@@ -1,0 +1,37 @@
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  ArticleMapper XML。
+  文章表用于 Active Record + 枚举字段演示。这里用 XML 查询已发布文章，
+  提醒学习者：实体可以自带 CRUD 能力，复杂 SQL 仍然可以放 XML。
+-->
+<mapper namespace="com.example.mybatis.mapper.ArticleMapper">
+
+    <resultMap id="BaseArticleResultMap" type="com.example.mybatis.entity.Article">
+        <id column="id" property="id"/>
+        <result column="title" property="title"/>
+        <result column="content" property="content"/>
+        <result column="author_id" property="authorId"/>
+        <result column="status" property="status"/>
+        <result column="view_count" property="viewCount"/>
+        <result column="version" property="version"/>
+        <result column="deleted" property="deleted"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <select id="selectPublished" resultMap="BaseArticleResultMap">
+        SELECT id, title, content, author_id, status, view_count, version, deleted, create_time, update_time
+        FROM mp_article
+        <where>
+            deleted = 0 AND status = 1
+            <if test="authorId != null">
+                AND author_id = #{authorId}
+            </if>
+        </where>
+        ORDER BY view_count DESC, id DESC
+    </select>
+
+</mapper>

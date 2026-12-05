@@ -7,7 +7,8 @@ VALUES
 ('oauth-center', 'OAUTH_CENTER', 'OAuth 单点中心', '统一认证、RBAC 权限与 OAuth 客户端管理', 'ShieldCheck', '基础服务', 'http://localhost:9000/doc.html', '系统管理员', 1, 20, 1, 1, '/.well-known/jwks.json'),
 ('agent-scope', 'AGENT_SCOPE', 'AgentScope 智能助手', '支持流式输出的企业智能问答工作台', 'Bot', '智能应用', 'http://localhost:9010', '系统管理员', 1, 30, 1, 1, '/'),
 ('dynamic-datasource', 'DYNAMIC_DATASOURCE', '多租户管理平台', '租户创建、续期、停用与数据源生命周期管理', 'Database', '平台管理', 'http://localhost:5173', '系统管理员', 1, 40, 1, 1, '/'),
-('langchain4j', 'LANGCHAIN4J', 'LangChain4j 示例', 'Java 大模型应用开发示例服务', 'Sparkles', '智能应用', 'http://localhost:9620', '系统管理员', 1, 50, 1, 1, '/actuator/health')
+('langchain4j', 'LANGCHAIN4J', 'LangChain4j 示例', 'Java 大模型应用开发示例服务', 'Sparkles', '智能应用', 'http://localhost:9620', '系统管理员', 1, 50, 1, 1, '/actuator/health'),
+('mybatis-plus', 'MYBATIS_PLUS', 'MyBatis-Plus 学习台', 'MyBatis-Plus 从入门到高阶场景的交互实验前端', 'Database', '开发学习', 'http://localhost:5190', '系统管理员', 1, 60, 1, 1, '/')
 ON DUPLICATE KEY UPDATE `app_name` = VALUES(`app_name`);
 
 INSERT INTO `portal_announcement`

@@ -1,0 +1,29 @@
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.example.mybatis.mapper.OrderItemMapper">
+
+    <resultMap id="BaseOrderItemResultMap" type="com.example.mybatis.entity.OrderItem">
+        <id column="id" property="id"/>
+        <result column="order_id" property="orderId"/>
+        <result column="product_id" property="productId"/>
+        <result column="price" property="price"/>
+        <result column="quantity" property="quantity"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="deleted" property="deleted"/>
+        <result column="version" property="version"/>
+    </resultMap>
+
+    <select id="selectByOrderId" resultMap="BaseOrderItemResultMap">
+        SELECT id, order_id, product_id, price, quantity, create_time, update_time,
+               create_by, update_by, deleted, version
+        FROM mp_order_item
+        WHERE deleted = 0 AND order_id = #{orderId}
+        ORDER BY id ASC
+    </select>
+
+</mapper>

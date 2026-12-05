@@ -2,8 +2,10 @@ package com.example.mybatis;
 
 import com.example.web.exceptions.GlobalExceptionHandler;
 import com.example.web.exceptions.ValidationExceptionHandle;
+import com.example.mybatis.config.MybatisPlusTutorialProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
 /**
@@ -13,6 +15,7 @@ import org.springframework.context.annotation.Bean;
  */
 
 @SpringBootApplication
+@EnableConfigurationProperties(MybatisPlusTutorialProperties.class)
 public class MybatisPlusApplication {
 
     public static void main(String[] args) {

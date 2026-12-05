@@ -1,0 +1,49 @@
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  ProductMapper XML。
+  库存扣减的关键是 UPDATE 的 WHERE 条件：stock >= quantity，这样并发时最多只会扣成功一次。
+-->
+<mapper namespace="com.example.mybatis.mapper.ProductMapper">
+
+    <resultMap id="BaseProductResultMap" type="com.example.mybatis.entity.Product">
+        <id column="id" property="id"/>
+        <result column="product_code" property="productCode"/>
+        <result column="product_name" property="productName"/>
+        <result column="price" property="price"/>
+        <result column="stock" property="stock"/>
+        <result column="tags" property="tags"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="deleted" property="deleted"/>
+        <result column="version" property="version"/>
+    </resultMap>
+
+    <select id="selectLowStockPage" resultMap="BaseProductResultMap">
+        SELECT id, product_code, product_name, price, stock, tags, create_time, update_time, create_by, update_by, deleted, version
+        FROM mp_product
+        <where>
+            deleted = 0
+            <if test="threshold != null">
+                AND stock &lt;= #{threshold}
+            </if>
+        </where>
+        ORDER BY stock ASC, id ASC
+    </select>
+
+    <update id="deductStock">
+        UPDATE mp_product
+        SET stock = stock - #{quantity},
+            update_time = NOW(),
+            version = version + 1
+        WHERE id = #{id}
+          AND deleted = 0
+          AND stock &gt;= #{quantity}
+    </update>
+
+</mapper>

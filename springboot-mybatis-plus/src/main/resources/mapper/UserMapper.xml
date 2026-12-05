@@ -2,7 +2,84 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 
+<!--
+  这是“入门级 XML Mapper”示例：
+  1. namespace 必须和 com.example.mybatis.mapper.UserMapper 一致，MyBatis 才能把接口和 SQL 绑定。
+  2. resultMap 演示数据库下划线列到 Java 驼峰属性的映射；虽然项目开启了驼峰映射，但复杂查询仍建议显式写 resultMap。
+  3. <where> / <if> / <foreach> 是动态 SQL 的基础，适合把“有值才拼条件”这种业务查询写清楚。
+  4. Page 参数配合 MyBatis-Plus 分页插件时，XML 里不用手写 limit，插件会自动追加。
+-->
 <mapper namespace="com.example.mybatis.mapper.UserMapper">
 
+    <resultMap id="BaseUserResultMap" type="com.example.mybatis.entity.User">
+        <id column="id" property="id"/>
+        <result column="username" property="username"/>
+        <result column="sex" property="sex"/>
+        <result column="password" property="password"/>
+        <result column="phone" property="phone"/>
+        <result column="email" property="email"/>
+        <result column="class_name" property="className"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <sql id="BaseUserColumns">
+        id, username, sex, password, phone, email, class_name, create_time, update_time, deleted
+    </sql>
+
+    <select id="selectUsersByXml" resultMap="BaseUserResultMap">
+        SELECT
+        <include refid="BaseUserColumns"/>
+        FROM user
+        <where>
+            deleted = 0
+            <if test="username != null and username != ''">
+                AND username LIKE CONCAT('%', #{username}, '%')
+            </if>
+            <if test="className != null and className != ''">
+                AND class_name = #{className}
+            </if>
+            <if test="ids != null and ids.size() > 0">
+                AND id IN
+                <foreach collection="ids" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </if>
+        </where>
+        ORDER BY id DESC
+    </select>
+
+    <select id="countUsersByClass" resultType="java.util.LinkedHashMap">
+        SELECT class_name AS className, COUNT(1) AS userCount
+        FROM user
+        WHERE deleted = 0
+        GROUP BY class_name
+        ORDER BY userCount DESC, class_name ASC
+    </select>
+
+    <select id="selectUserPageByXml" resultMap="BaseUserResultMap">
+        SELECT
+        <include refid="BaseUserColumns"/>
+        FROM user
+        <where>
+            deleted = 0
+            <if test="className != null and className != ''">
+                AND class_name = #{className}
+            </if>
+        </where>
+        ORDER BY create_time DESC, id DESC
+    </select>
+
+    <!--
+      XML 自定义 SQL 不会自动追加 MP 的 deleted = 0，所以这里能看到逻辑删除后的真实行。
+      这也是为什么团队规范要求：手写 SQL 时必须自己判断是否需要加 deleted = 0。
+    -->
+    <select id="selectIgnoreLogicDelete" resultMap="BaseUserResultMap">
+        SELECT
+        <include refid="BaseUserColumns"/>
+        FROM user
+        WHERE id = #{id}
+    </select>
 
 </mapper>

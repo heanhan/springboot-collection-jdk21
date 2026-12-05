@@ -1,0 +1,43 @@
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  OperationLogMapper XML。
+  这里写逻辑表 mp_operation_log，动态表名插件会按 ThreadLocal 后缀改写为物理表。
+  如果后缀为空，则直接读写逻辑表，便于学习“分表前后”的差异。
+-->
+<mapper namespace="com.example.mybatis.mapper.OperationLogMapper">
+
+    <resultMap id="BaseOperationLogResultMap" type="com.example.mybatis.entity.OperationLog">
+        <id column="id" property="id"/>
+        <result column="operation_module" property="operationModule"/>
+        <result column="operation_type" property="operationType"/>
+        <result column="operation_detail" property="operationDetail"/>
+        <result column="operator" property="operator"/>
+        <result column="operation_time" property="operationTime"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="deleted" property="deleted"/>
+        <result column="version" property="version"/>
+    </resultMap>
+
+    <select id="selectLogPage" resultMap="BaseOperationLogResultMap">
+        SELECT id, operation_module, operation_type, operation_detail, operator, operation_time,
+               create_time, update_time, create_by, update_by, deleted, version
+        FROM mp_operation_log
+        <where>
+            deleted = 0
+            <if test="module != null and module != ''">
+                AND operation_module = #{module}
+            </if>
+            <if test="operator != null and operator != ''">
+                AND operator LIKE CONCAT('%', #{operator}, '%')
+            </if>
+        </where>
+        ORDER BY operation_time DESC, id DESC
+    </select>
+
+</mapper>

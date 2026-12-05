@@ -1,0 +1,110 @@
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  EmployeeMapper XML。
+  这个文件是“复杂查询”重点区域：
+  1. LEFT JOIN 关联部门，展示 MP 自动 SQL 做不到的多表查询。
+  2. resultMap 显式映射下划线列和驼峰属性。
+  3. JSON 字段通过 JacksonTypeHandler 映射到 Map。
+  4. 分页插件会自动把 SELECT 包装成 count 查询和 limit 查询。
+-->
+<mapper namespace="com.example.mybatis.mapper.EmployeeMapper">
+
+    <resultMap id="EmployeeDetailResultMap" type="com.example.mybatis.model.vo.EmployeeDetailVo">
+        <id column="id" property="id"/>
+        <result column="emp_no" property="empNo"/>
+        <result column="name" property="name"/>
+        <result column="dept_id" property="deptId"/>
+        <result column="dept_name" property="deptName"/>
+        <result column="salary" property="salary"/>
+        <result column="status" property="status"/>
+        <result column="status_label" property="statusLabel"/>
+        <result column="extra_info" property="extraInfo"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+        <result column="version" property="version"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <sql id="EmployeeDetailColumns">
+        e.id,
+        e.emp_no,
+        e.name,
+        e.dept_id,
+        d.dept_name,
+        e.salary,
+        e.status,
+        CASE e.status
+            WHEN 0 THEN '待入职'
+            WHEN 1 THEN '在职'
+            WHEN 2 THEN '离职'
+            ELSE '未知'
+        END AS status_label,
+        e.extra_info,
+        e.version,
+        e.create_time,
+        e.update_time
+    </sql>
+
+    <select id="selectEmployeeDetailPage" resultMap="EmployeeDetailResultMap">
+        SELECT
+        <include refid="EmployeeDetailColumns"/>
+        FROM mp_employee e
+        LEFT JOIN mp_dept d ON d.id = e.dept_id AND d.deleted = 0
+        <where>
+            e.deleted = 0
+            <if test="query.keyword != null and query.keyword != ''">
+                AND (e.name LIKE CONCAT('%', #{query.keyword}, '%') OR e.emp_no LIKE CONCAT('%', #{query.keyword}, '%'))
+            </if>
+            <if test="query.deptId != null">
+                AND e.dept_id = #{query.deptId}
+            </if>
+            <if test="query.statusCode != null">
+                AND e.status = #{query.statusCode}
+            </if>
+            <if test="query.minSalary != null">
+                AND e.salary &gt;= #{query.minSalary}
+            </if>
+            <if test="query.maxSalary != null">
+                AND e.salary &lt;= #{query.maxSalary}
+            </if>
+        </where>
+        <choose>
+            <when test="query.salaryDesc != null and query.salaryDesc">
+                ORDER BY e.salary DESC, e.id DESC
+            </when>
+            <otherwise>
+                ORDER BY e.id ASC
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="selectEmployeeDetailById" resultMap="EmployeeDetailResultMap">
+        SELECT
+        <include refid="EmployeeDetailColumns"/>
+        FROM mp_employee e
+        LEFT JOIN mp_dept d ON d.id = e.dept_id AND d.deleted = 0
+        WHERE e.deleted = 0 AND e.id = #{id}
+    </select>
+
+    <select id="countOnJobEmployees" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM mp_employee
+        <where>
+            deleted = 0 AND status = 1
+            <if test="deptId != null">
+                AND dept_id = #{deptId}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectNamesByDeptId" resultType="java.lang.String">
+        SELECT name
+        FROM mp_employee
+        WHERE deleted = 0 AND dept_id = #{deptId}
+        ORDER BY id ASC
+    </select>
+
+</mapper>

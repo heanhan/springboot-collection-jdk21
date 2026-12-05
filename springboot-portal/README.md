@@ -65,7 +65,15 @@ TOKEN=$(curl -s -X POST http://localhost:9100/portal/api/auth/login \
 curl http://localhost:9100/portal/api/auth/current -H "Authorization: Bearer $TOKEN"
 ```
 
-## 六、代码结构
+## 六、已登记应用
+
+| appKey | 访问地址 | SSO | 说明 |
+|---|---|---|---|
+| `mybatis-plus` | `http://localhost:5190` | 是 | MyBatis-Plus 学习台，前端项目 `/Users/zhaojh/FrontProjects/springboot-mybatis-plus-web` |
+
+`src/main/resources/sql/data.sql` 已同步登记该应用。门户点击应用时生成一次性 `portal_ticket`，学习台通过 `/portal/api/sso/exchange` 原子消费票据并建立本地用户上下文。
+
+## 七、代码结构
 
 ```
 com.example.portal
@@ -76,7 +84,7 @@ com.example.portal
 └── config            OAuthGatewayService / AuthCookieService 等登录代理业务
 ```
 
-## 七、Nacos 配置与注意事项
+## 八、Nacos 配置与注意事项
 
 - 本地 `application.yml` 只保留 `portal-service`、`dev` profile、Nacos Config 引导和 Nacos Discovery 参数，不保存 MySQL / Redis 业务配置。
 - Config 与 Discovery 均使用命名空间 `springboot-jdk21`（`843357a7-a777-432e-8177-4cd4b695b5fb`）与 `DEFAULT_GROUP`。
@@ -87,5 +95,6 @@ com.example.portal
 | `portal-service-dev.yml` | MySQL、Redis、Hikari 连接池 |
 
 - `refresh-enabled: true` 不等于所有配置都能热更新；数据源、Cookie 安全属性等启动期绑定项变更后需要重启。
+- **接入子应用的前提**：`portal-service.yml` 的 `oauth.security.ignore-urls` 必须包含 `/api/sso/exchange`（经网关访问时 `gateway.auth.ignore-paths` 同步加 `/portal/api/sso/exchange`）。该接口靠一次性票据本身鉴权，子应用前端不持有门户 Access Token，未白名单会直接 401。
 - 前端独立维护于 `/Users/zhaojh/FrontProjects/portal-web`（Vue 3 + Vite，开发端口 5180）。
 - 项目约定见仓库根 [AGENTS.md](../AGENTS.md)：配置字面量不使用 `${...}` 占位符；Nacos Config 仅允许显式 `spring.config.import`，禁止工程外置 config 文件。

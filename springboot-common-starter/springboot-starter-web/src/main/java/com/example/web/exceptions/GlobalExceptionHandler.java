@@ -75,7 +75,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResultBody bizExceptionHandler(HttpServletRequest req, BizException e, HttpServletResponse response) {
         log.error("发生业务异常！原因是：{}", e.getErrorMsg());
         log.error("服务报错详情：{},", "报错的服务: "+errorSystem +",错误详情: "+ e.toString());
-        return ResultBody.error(e.getErrorCode(), "报错的服务: "+errorSystem +",错误详情: "+ errorSystem + e.getMessage());
+        // 只带文案的 BizException 没有错误码，返回体 code 不能为 null，否则调用方无法区分成功与失败
+        Integer errorCode = e.getErrorCode() == null ? CommonEnum.FAILED.getResultCode() : e.getErrorCode();
+        return ResultBody.error(errorCode, "报错的服务: "+errorSystem +",错误详情: "+ errorSystem + e.getMessage());
     }
 
     /**

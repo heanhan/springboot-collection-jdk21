@@ -1,0 +1,92 @@
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  OrderMapper XML。
+  重点演示 MyBatis 嵌套结果：一次 JOIN 同时查出订单主表和多个订单明细，
+  通过 <collection> 把多行明细组装成 List<OrderItem>。
+-->
+<mapper namespace="com.example.mybatis.mapper.OrderMapper">
+
+    <resultMap id="OrderDetailResultMap" type="com.example.mybatis.model.vo.OrderDetailVo">
+        <id column="o_id" property="id"/>
+        <result column="o_order_no" property="orderNo"/>
+        <result column="o_employee_id" property="employeeId"/>
+        <result column="employee_name" property="employeeName"/>
+        <result column="o_total_amount" property="totalAmount"/>
+        <result column="o_status" property="status"/>
+        <result column="status_label" property="statusLabel"/>
+        <result column="o_pay_time" property="payTime"/>
+        <result column="o_version" property="version"/>
+        <result column="o_create_time" property="createTime"/>
+        <result column="o_update_time" property="updateTime"/>
+        <collection property="items" ofType="com.example.mybatis.entity.OrderItem">
+            <id column="item_id" property="id"/>
+            <result column="item_order_id" property="orderId"/>
+            <result column="item_product_id" property="productId"/>
+            <result column="item_price" property="price"/>
+            <result column="item_quantity" property="quantity"/>
+            <result column="item_create_time" property="createTime"/>
+            <result column="item_update_time" property="updateTime"/>
+        </collection>
+    </resultMap>
+
+    <select id="selectOrderDetailById" resultMap="OrderDetailResultMap">
+        SELECT
+            o.id AS o_id,
+            o.order_no AS o_order_no,
+            o.employee_id AS o_employee_id,
+            e.name AS employee_name,
+            o.total_amount AS o_total_amount,
+            o.status AS o_status,
+            CASE o.status
+                WHEN 0 THEN '待支付'
+                WHEN 1 THEN '已支付'
+                WHEN 2 THEN '已发货'
+                WHEN 3 THEN '已完成'
+                WHEN 4 THEN '已取消'
+                ELSE '未知'
+            END AS status_label,
+            o.pay_time AS o_pay_time,
+            o.version AS o_version,
+            o.create_time AS o_create_time,
+            o.update_time AS o_update_time,
+            i.id AS item_id,
+            i.order_id AS item_order_id,
+            i.product_id AS item_product_id,
+            i.price AS item_price,
+            i.quantity AS item_quantity,
+            i.create_time AS item_create_time,
+            i.update_time AS item_update_time
+        FROM mp_order o
+        LEFT JOIN mp_employee e ON e.id = o.employee_id AND e.deleted = 0
+        LEFT JOIN mp_order_item i ON i.order_id = o.id AND i.deleted = 0
+        WHERE o.deleted = 0 AND o.id = #{id}
+        ORDER BY i.id ASC
+    </select>
+
+    <resultMap id="BaseOrderResultMap" type="com.example.mybatis.entity.Order">
+        <id column="id" property="id"/>
+        <result column="order_no" property="orderNo"/>
+        <result column="employee_id" property="employeeId"/>
+        <result column="total_amount" property="totalAmount"/>
+        <result column="status" property="status"/>
+        <result column="pay_time" property="payTime"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="deleted" property="deleted"/>
+        <result column="version" property="version"/>
+    </resultMap>
+
+    <select id="selectByEmployeeId" resultMap="BaseOrderResultMap">
+        SELECT id, order_no, employee_id, total_amount, status, pay_time, create_time, update_time,
+               create_by, update_by, deleted, version
+        FROM mp_order
+        WHERE deleted = 0 AND employee_id = #{employeeId}
+        ORDER BY id DESC
+    </select>
+
+</mapper>

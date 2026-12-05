@@ -49,7 +49,7 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 |---|---|---|---|
 | springboot-common-starter | — | 公共组件与自定义 starter 集合（pom 聚合） | [README](springboot-common-starter/README.md) |
 | springboot-jpa | 8388（context-path `/jpa`） | Spring Data JPA + Hibernate 6.2 + Druid | [README](springboot-jpa/README.md) |
-| springboot-mybatis-plus | 8989 | MyBatis-Plus 3.5.7 CRUD / 字段自动填充 | [README](springboot-mybatis-plus/README.md) |
+| springboot-mybatis-plus | 8989（context-path `/api/dev`）；交互前端 5190 | MyBatis-Plus 从入门到高阶场景学习教程：CRUD、分页、XML、JSON、枚举、批量、乐观锁、多租户、动态表名 | [README](springboot-mybatis-plus/README.md) |
 | springboot-mongodb | 8830 | MongoRepository + MongoTemplate | [README](springboot-mongodb/README.md) |
 | springboot-mysql-sharding | 8080（默认） | MySQL 分库分表（JPA + Druid，示例骨架） | [README](springboot-mysql-sharding/README.md) |
 | dynamic-datasource-jpa | 8200 | 多租户动态数据源 + RBAC + JWT 双 Token | [README](dynamic-datasource-jpa/README.md) |
@@ -103,7 +103,8 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 - 示例：`Person` / `WorkInfo` 关联查询、`BaseEntity` 公共字段、`JpaConverterListJson`（List ↔ JSON 字段转换器）、DTO/VO 分离（`model/dto`、`model/vo`）。
 
 ### springboot-mybatis-plus
-- MyBatis-Plus 3.5.7（`mybatis-plus-spring-boot3-starter`），`MyMetaObjectHandler` 公共字段自动填充，`UserMapper` + Service/Impl 分层，条件构造器查询。
+- MyBatis-Plus 3.5.7 完整学习模块：保留原 `user` 单表示例，同时新增 `mp_*` 教程表，覆盖 BaseMapper、IService、QueryWrapper / LambdaQueryWrapper、分页插件、XML 动态 SQL、多表 JOIN、聚合统计、自动填充、逻辑删除、乐观锁、条件更新、枚举入库、JSON TypeHandler、Active Record、自定义 SQL 注入器、RBAC 多对多、主从表订单事务、多租户插件和动态表名插件。
+- 初始化脚本在 `springboot-mybatis-plus/src/main/resources/db/mp-schema.sql`；启动后先访问 `/api/dev/tutorial/overview`、`/api/dev/tutorial/check`、`/api/dev/tutorial/init`，再按模块 README 的学习路径验证接口。
 
 ### springboot-mongodb
 - 双访问方式：`BooksRepository`（Spring Data Repository）与 `MongoTemplate`（动态 Criteria 查询）；`IdWorker` 雪花 ID；嵌套文档（User/Address/Favorites）与索引管理 `IndexService`。
@@ -167,6 +168,7 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 - `springboot-gateway`（8080）：Spring Cloud Gateway 统一入口，在 `springboot-jdk21` 命名空间通过 Nacos + LoadBalancer 发现并转发 `oauth-auth-service` 与 `portal-service`，保留 `/portal` context-path；提供全局 CORS、请求追踪 ID 与基于真实客户端 IP 的 Redis 限流。
 - **统一鉴权架构**：网关 `gateway.auth` 可配置验签（JWK 离线验签 + 白名单 + 剥离伪造 `X-User-*` 头，`enabled=false` 退化纯路由）；门户接入 `oauth-security-springboot-starter` 自行验签取用户（`UserContextHolder` / `@CurrentUser`），不自写 Security 配置，有/无网关两种形态均可工作，详见 [INTEGRATION.md 第七章](springboot-oauth/springboot-oauth-auth/INTEGRATION.md)。
 - 前端独立维护于 `/Users/zhaojh/FrontProjects/portal-web`，技术栈为 Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router + Axios + ECharts。
+- `MyBatis-Plus 学习台` 的外部前端独立维护于 `/Users/zhaojh/FrontProjects/springboot-mybatis-plus-web`，本地端口 `5190`，门户 `appKey` 为 `mybatis-plus`；点击门户应用后通过一次性 `portal_ticket` 调用 `/portal/api/sso/exchange` 建立学习台用户上下文。
 - 数据库脚本位于 `springboot-portal/src/main/resources/sql/`；三个服务本地仅保留 Nacos 引导配置，业务配置发布到 `springboot-jdk21` 命名空间：共享配置为 `oauth-auth-service.yml` / `portal-service.yml` / `portal-gateway.yml`，dev 配置为对应 `-dev.yml`，均属 `DEFAULT_GROUP`。远程配置修改后，数据源、路由等启动期绑定项需要重启。
 
 ### springboot-active7

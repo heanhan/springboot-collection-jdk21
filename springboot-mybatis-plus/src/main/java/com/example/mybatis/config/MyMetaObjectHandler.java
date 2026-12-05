@@ -3,17 +3,15 @@ package com.example.mybatis.config;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.ibatis.reflection.MetaObject;
-import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
 /**
- * @Description : 设置mybatis-plus 自动填充的字段属性
+ * @Description : 旧版自动填充示例，保留用于对照学习；生产装配请使用 MybatisPlusConfig#auditMetaObjectHandler
  * @Author : zhaojh
  * @Date : 2024/7/12 15:50
  */
 @Slf4j
-@Component
 public class MyMetaObjectHandler implements MetaObjectHandler {
 
 
