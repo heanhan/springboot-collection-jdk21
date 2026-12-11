@@ -1,0 +1,4 @@
+# 场景三：读写分离（一写二从，事务内读走主库）
+spring:
+  datasource:
+    url: jdbc:shardingsphere:classpath:sharding/readwrite-splitting-rule.yaml

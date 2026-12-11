@@ -1,0 +1,51 @@
+# =====================================================================================
+# 公共配置：端口、应用名、ShardingSphere 驱动接入、JPA 行为、接口文档
+# 场景相关的连接串放在 application-{场景}.yml，环境相关的日志配置放在 application-{dev|prod}.yml
+# 本文件遵循项目约定：不使用任何 ${...} 占位符，配置项直接写实际值
+# =====================================================================================
+server:
+  port: 9090
+  servlet:
+    context-path: /sharding
+
+spring:
+  application:
+    name: springboot-mysql-sharding
+  profiles:
+    # 两组 profile 叠加使用：环境（dev / prod）+ 场景（sharding / custom / readwrite / encrypt / shadow）
+    # 切换场景示例：--spring.profiles.active=dev,readwrite
+    active: dev,sharding
+  datasource:
+    # 驱动模式接入：应用面对的是 ShardingSphereDriver，而不是 MySQL / Druid 驱动。
+    # 真实数据源（几个分片库、连接池参数）全部在 url 指向的规则 YAML 里声明，
+    # 所以这里看不到 jdbc:mysql:// 的地址与账号密码。
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+  jpa:
+    # 分片场景禁止让 Hibernate 自动建表：同一逻辑表的各分片表结构必须完全一致，只能用 SQL 脚本维护
+    hibernate:
+      ddl-auto: none
+    database-platform: org.hibernate.dialect.MySQLDialect
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Asia/Shanghai
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+knife4j:
+  enable: true
+  setting:
+    enable-swagger-models: true
+    language: zh_cn
+    swagger-model-name: 实体类
+
+logging:
+  level:
+    web: error

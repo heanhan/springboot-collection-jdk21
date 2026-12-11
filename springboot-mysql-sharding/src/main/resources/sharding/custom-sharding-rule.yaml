@@ -1,0 +1,86 @@
+# =====================================================================================
+# 场景二：自定义分片算法（对应 Spring Profile = custom）
+# 应用侧连接串：jdbc:shardingsphere:classpath:sharding/custom-sharding-rule.yaml
+#
+# 内置算法（MOD / HASH_MOD / INTERVAL / INLINE ...）覆盖不了业务规则时，就自己写：
+#   1) 实现 org.apache.shardingsphere.sharding.api.sharding.standard.StandardShardingAlgorithm
+#      （单分片键）或 ComplexKeysShardingAlgorithm（多分片键）/ HintShardingAlgorithm（Hint 分片）；
+#   2) 在 META-INF/services/org.apache.shardingsphere.sharding.spi.ShardingAlgorithm 里登记实现类全名；
+#   3) 在本文件中用 type 引用实现的 getType() 返回值。
+# 本场景用到两个自定义算法：
+#   COMMENT_MONTH_TABLE : 按评价日期（yyyy-MM-dd）落到 t_travel_comment_yyyyMM，同时演示范围查询的手写归并
+#   USER_ID_ABS_MOD_DB  : 按 user_id 绝对值取余分库，演示「范围条件不做精确裁剪，直接返回全分片」的取舍
+# =====================================================================================
+databaseName: sharding_tutorial_custom
+
+mode:
+  type: Standalone
+  repository:
+    type: JDBC
+
+dataSources:
+  ds_0:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_custom_0?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+  ds_1:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_custom_1?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+
+rules:
+  - !SHARDING
+    tables:
+      t_travel_comment:
+        actualDataNodes: ds_0.t_travel_comment_202510,ds_0.t_travel_comment_202511,ds_0.t_travel_comment_202512,ds_1.t_travel_comment_202510,ds_1.t_travel_comment_202511,ds_1.t_travel_comment_202512
+        databaseStrategy:
+          standard:
+            shardingColumn: user_id
+            shardingAlgorithmName: user_id_abs_mod_db
+        tableStrategy:
+          standard:
+            shardingColumn: comment_date
+            shardingAlgorithmName: comment_month_table
+        keyGenerateStrategy:
+          column: id
+          keyGeneratorName: snowflake
+
+    shardingAlgorithms:
+      # 引用自定义算法：type 必须与实现类 getType() 返回值一致（大小写敏感）
+      # 注意与内置 MOD 的区别：MOD 内部用 BigInteger.mod（欧几里得取模），
+      # 本算法用 Math.abs(value % count)（Java 余数取绝对值）。count=2 时两者一致，
+      # count=3、值=-4 时 MOD 得 2、本算法得 1 —— 迁移已有数据分布时必须核对这一点。
+      user_id_abs_mod_db:
+        type: USER_ID_ABS_MOD_DB
+        props:
+          sharding-count: 2
+      comment_month_table:
+        type: COMMENT_MONTH_TABLE
+
+      # 对比：若不写自定义类，日期分表也可以用内置 INTERVAL 算法完成，
+      # 或用 CLASS_BASED 直接指向一个已存在的算法类全名（无需 SPI 注册文件）：
+      # interval_table:
+      #   type: INTERVAL
+      #   props:
+      #     datetime-pattern: yyyy-MM-dd
+      #     datetime-lower: 2025-10-01
+      #     datetime-upper: 2025-12-31
+      #     sharding-suffix-pattern: yyyyMM
+      #     datetime-interval-unit: MONTHS
+      #     datetime-interval-amount: 1
+      # class_based_table:
+      #   type: CLASS_BASED
+      #   props:
+      #     strategy: STANDARD
+      #     algorithmClassName: com.example.sharding.algorithm.CommentMonthTableShardingAlgorithm
+
+    keyGenerators:
+      snowflake:
+        type: SNOWFLAKE
+
+props:
+  sql-show: true

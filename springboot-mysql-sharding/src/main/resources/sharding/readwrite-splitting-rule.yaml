@@ -1,0 +1,80 @@
+# =====================================================================================
+# 场景三：读写分离（对应 Spring Profile = readwrite）
+# 应用侧连接串：jdbc:shardingsphere:classpath:sharding/readwrite-splitting-rule.yaml
+#
+# 一写多读：写请求固定落到 writeDataSourceName，读请求由负载均衡算法在 readDataSourceNames 之间挑选。
+# 主从之间的数据同步由 MySQL 自身复制机制负责，ShardingSphere 只做「选哪个数据源」的决策。
+# 注意：这里没有分库分表规则，逻辑表名等于物理表名（t_travel_order），主键依旧用数据库自增。
+# =====================================================================================
+databaseName: sharding_tutorial_rw
+
+mode:
+  type: Standalone
+  repository:
+    type: JDBC
+
+dataSources:
+  # 主库：承接所有写请求
+  rw_master:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_rw_master?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+  # 从库 0 / 从库 1：承接读请求，按 ROUND_ROBIN 轮询
+  rw_slave_0:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_rw_slave_0?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+  rw_slave_1:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_rw_slave_1?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+
+rules:
+  - !READWRITE_SPLITTING
+    # 5.5.x 起该字段名为 dataSourceGroups（早期文档里的 dataSources 已改名）
+    dataSourceGroups:
+      travel_rw:
+        writeDataSourceName: rw_master
+        readDataSourceNames:
+          - rw_slave_0
+          - rw_slave_1
+        # 事务内的读如何处理：
+        #   PRIMARY —— 事务中所有 SELECT 走主库，规避主从延迟导致的「刚写入查不到」（本案例采用）
+        #   FIXED   —— 事务首次读确定一个从库，后续固定复用
+        #   DYNAMIC —— 事务内每次读都重新做负载均衡
+        transactionalReadQueryStrategy: PRIMARY
+        loadBalancerName: round_robin
+    loadBalancers:
+      round_robin:
+        type: ROUND_ROBIN
+      # 备选：权重随机。props 的 key 是从库数据源名、value 是权重；
+      # WeightLoadBalanceAlgorithm 内部会按「各自权重 / 权重之和」归一化，
+      # 所以不必凑成和为 1 的小数，写 2 与 8 就等于 20% / 80%。注意它是随机而非轮询，
+      # 连续两次读不保证落在不同从库，本案例因此选用 ROUND_ROBIN 以便肉眼观察轮询效果。
+      # weight_lb:
+      #   type: WEIGHT
+      #   props:
+      #     rw_slave_0: 2
+      #     rw_slave_1: 8
+      # random_lb:
+      #   type: RANDOM
+
+  # 5.5.x 的「表元数据」由 !SINGLE 规则负责加载：!READWRITE_SPLITTING 本身不声明任何表，
+  # 不配这一段时逻辑元数据里根本没有 t_travel_order，SQL 在绑定阶段就抛
+  # TableNotFoundException: Table or view 't_travel_order' does not exist.（堆栈见 SimpleTableSegmentBinder.checkTableExists）
+  # 依据：SingleRuleConfigurationDecorator.decorateTables —— 未显式配置 tables 时返回空集合，不会去扫描物理库；
+  # 写了 "*.*" 才会调用 SingleTableDataNodeLoader 把物理表登记为单表。
+  # 关键细节：登记前会先做 PhysicalDataSourceAggregator.getAggregatedDataSources，
+  # 主从三库被聚合成一个逻辑数据源 travel_rw，所以单表挂在 travel_rw 名下，读请求仍会经过读写分离的负载均衡。
+  - !SINGLE
+    tables:
+      - "*.*"
+
+props:
+  sql-show: true

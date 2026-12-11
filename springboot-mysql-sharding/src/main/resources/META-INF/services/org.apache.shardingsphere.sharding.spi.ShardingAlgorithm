@@ -1,0 +1,4 @@
+com.example.sharding.algorithm.AbsModShardingAlgorithm
+com.example.sharding.algorithm.UserIdAbsModDatabaseShardingAlgorithm
+com.example.sharding.algorithm.CommentMonthTableShardingAlgorithm
+com.example.sharding.algorithm.RouteLogTableHintShardingAlgorithm

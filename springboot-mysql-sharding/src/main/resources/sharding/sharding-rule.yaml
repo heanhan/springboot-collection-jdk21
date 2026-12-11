@@ -1,0 +1,202 @@
+# =====================================================================================
+# 场景一：分库 + 分表 + 绑定表 + 广播表 + 分布式主键 + 分片审计（对应 Spring Profile = sharding）
+# 应用侧连接串：jdbc:shardingsphere:classpath:sharding/sharding-rule.yaml
+#
+# 结构说明（ShardingSphere 5.5.3 驱动模式规则文件固定由四段组成）：
+#   databaseName : 逻辑库名，仅用于日志与元数据标识，与物理库名无关
+#   mode         : 运行模式，Standalone 单例模式（元数据默认存在内置 H2 内存库，重启即失效）
+#   dataSources  : 真实数据源集合，这里的 key（ds_0 / ds_1）就是规则里的「分库名」
+#   rules        : 特性规则列表，一个 ! 标签对应一个特性（可叠加多个特性）
+#   props        : 全局参数，sql-show=true 时日志打印「逻辑 SQL + 真实 SQL」，是学习路由最直接的窗口
+# =====================================================================================
+databaseName: sharding_tutorial
+
+mode:
+  type: Standalone
+  repository:
+    type: JDBC
+
+dataSources:
+  ds_0:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_ds_0?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+  ds_1:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_ds_1?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+
+rules:
+  # ----------------------------- 分库分表规则 -----------------------------
+  - !SHARDING
+    tables:
+      # 旅游订单：分库键 user_id 决定落在 ds_0 还是 ds_1，分表键 id 决定落在 _0 还是 _1
+      # actualDataNodes 这里逐个写死，不用 ds_${0..1}.t_travel_order_${0..1} 的行内表达式写法：
+      # 项目约定配置文件中不出现 ${...} 占位符（该写法属于 ShardingSphere 行内表达式而非 Spring 占位符，
+      # 语法本身在本模块 docs/shardingsphere-learning-guide.md 中有完整讲解）
+      t_travel_order:
+        actualDataNodes: ds_0.t_travel_order_0,ds_0.t_travel_order_1,ds_1.t_travel_order_0,ds_1.t_travel_order_1
+        databaseStrategy:
+          standard:
+            shardingColumn: user_id
+            shardingAlgorithmName: database_abs_mod
+        tableStrategy:
+          standard:
+            shardingColumn: id
+            shardingAlgorithmName: order_abs_mod
+        # 分片表主键不能用数据库自增（各分片自增会重复），交给 ShardingSphere 生成全局唯一 ID
+        keyGenerateStrategy:
+          column: id
+          keyGeneratorName: snowflake
+        # 注意：这里<b>故意不配</b> auditStrategy。
+        # 5.5.3 唯一的内置审计算法 DMLShardingConditionsShardingAuditAlgorithm 判定的是
+        # 「sqlStatement instanceof DMLStatement」，而 SelectStatement 就是 DMLStatement 的子类，
+        # 所以审计对 SELECT 同样生效。一旦挂在本表上，下面这些演示「全路由」的接口会全部报
+        #   Not allow DML operation without sharding conditions.
+        # 分片审计改挂在 t_travel_invoice（见该表配置），两个知识点互不干扰。
+
+      # 旅游订单明细：分库键同样是 user_id，分表键是 order_id（与主表的 id 同值）
+      # 注意分表算法名与主表相同（order_abs_mod）：绑定表要求两张表的分片算法「配置」完全相等，
+      # 见下方 shardingAlgorithms 段的说明——换成另一个 type 的算法哪怕行为一致，首次连库就会被拒。
+      t_travel_order_item:
+        actualDataNodes: ds_0.t_travel_order_item_0,ds_0.t_travel_order_item_1,ds_1.t_travel_order_item_0,ds_1.t_travel_order_item_1
+        databaseStrategy:
+          standard:
+            shardingColumn: user_id
+            shardingAlgorithmName: database_abs_mod
+        tableStrategy:
+          standard:
+            shardingColumn: order_id
+            shardingAlgorithmName: order_abs_mod
+        keyGenerateStrategy:
+          column: id
+          keyGeneratorName: snowflake
+
+      # 链路日志表：演示 Hint 分片。SQL 里没有任何分片键，路由完全由代码中的 HintManager 决定。
+      # 前提：databaseStrategy 与 tableStrategy 都必须是 hint 类型，
+      # ShardingStandardRouteEngine 只有在两者均为 HintShardingStrategyConfiguration 时才整体走 hint 路由，
+      # 一 hint 一 standard 的组合会走 mixed 分支（只有一层来自 hint），这是配置时容易误解的地方。
+      t_travel_route_log:
+        actualDataNodes: ds_0.t_travel_route_log_0,ds_0.t_travel_route_log_1,ds_1.t_travel_route_log_0,ds_1.t_travel_route_log_1
+        databaseStrategy:
+          hint:
+            shardingAlgorithmName: database_hint_inline
+        tableStrategy:
+          hint:
+            shardingAlgorithmName: route_log_table_hint
+        keyGenerateStrategy:
+          column: id
+          keyGeneratorName: snowflake
+
+      # 发票申请：专用于演示「分片审计」。分片方式与订单表一致（user_id 分库 + id 分表），
+      # 但不进 bindingTables，避免与订单表的算法配置产生绑定表同构校验。
+      t_travel_invoice:
+        actualDataNodes: ds_0.t_travel_invoice_0,ds_0.t_travel_invoice_1,ds_1.t_travel_invoice_0,ds_1.t_travel_invoice_1
+        databaseStrategy:
+          standard:
+            shardingColumn: user_id
+            shardingAlgorithmName: database_abs_mod
+        tableStrategy:
+          standard:
+            shardingColumn: id
+            shardingAlgorithmName: invoice_abs_mod
+        keyGenerateStrategy:
+          column: id
+          keyGeneratorName: snowflake
+        # 分片审计：任何 DML（含 SELECT）只要 SQL 里没有分片键条件，直接抛
+        #   DMLWithoutShardingKeyException: Not allow DML operation without sharding conditions.
+        # allowHintDisable: true 表示允许用「内联 SQL Hint」临时关掉指定审计器，
+        # 语法见 TravelInvoiceDao#findAllWithAuditDisabled，注意名称必须小写（源码用 toLowerCase 比较）。
+        auditStrategy:
+          auditorNames:
+            - dml_sharding_conditions
+          allowHintDisable: true
+
+    # 绑定表：主表与明细表分片规则一致（分库键、分表算法同构），
+    # 关联查询时路由结果一一对齐，避免「笛卡尔积路由」（2 库 2 表本需 4 次 JOIN，绑定后只需 2 次）
+    bindingTables:
+      - t_travel_order,t_travel_order_item
+
+    shardingAlgorithms:
+      # ------------------------------------------------------------------
+      # 注意：这里<b>不能</b>直接写 type: MOD。
+      # 5.5.3 源码 ShardingRule.checkManualShardingAlgorithm() 规定：
+      #   写在 tables: 段（手工枚举 actualDataNodes）的规则，其算法不得实现 ShardingAutoTableAlgorithm；
+      # 而内置 MOD / HASH_MOD / AUTO_INTERVAL / VOLUME_RANGE / BOUNDARY_RANGE 都是「自动分表算法」
+      # （它们要提供 getAutoTablesAmount()），只允许配在 autoTables: 段。
+      # 违反的报错形如：Algorithm 'ModShardingAlgorithm' initialization failed, reason is:
+      #   `t_travel_order` tables sharding configuration can not use auto sharding algorithm.
+      # 为什么不用 autoTables？ShardingTable 处理 autoTables 时把分库策略写死为 NoneShardingStrategy，
+      # 而该策略返回「全部数据源」，两个分库会把同一条 INSERT 各写一遍；本案例要演示「user_id 分库 + id 分表」，
+      # 只能沿用 tables + 非自动算法。详见 docs/shardingsphere-learning-guide.md §7.3。
+      # ------------------------------------------------------------------
+      # 自定义算法（走 META-INF/services 的 SPI 注册），绝对值取余，恒非负
+      database_abs_mod:
+        type: ABS_MOD
+        props:
+          sharding-count: 2
+      # 内置 CLASS_BASED：不写 SPI 文件，直接按类名反射装配自定义算法，
+      # 适合「算法只在本工程用、不想登记 SPI」的场景；strategy 必须与规则里使用的策略类型一致。
+      # 主表与明细表<b>共用</b>这个算法名，原因见下面「绑定表对算法的校验」。
+      order_abs_mod:
+        type: CLASS_BASED
+        props:
+          strategy: STANDARD
+          algorithmClassName: com.example.sharding.algorithm.AbsModShardingAlgorithm
+          sharding-count: 2
+      # 发票表专用的取余算法：与 order_abs_mod 语义相同但<b>故意另起一个名字</b>，
+      # 一是让 YAML 里「哪个表用哪个算法」一眼可查，二是说明算法名只是引用标识、可以任意复用同类配置。
+      # 这里用 SPI 注册的 ABS_MOD 而不是 CLASS_BASED，两种写法效果一致。
+      invoice_abs_mod:
+        type: ABS_MOD
+        props:
+          sharding-count: 2
+      # ------------------------------------------------------------------
+      # 绑定表对算法的校验（ShardingRuleChecker.isBindingShardingAlgorithm，5.5.3 源码）：
+      #   取两张表 databaseStrategy / tableStrategy 各自引用的 AlgorithmConfiguration(type + props)，
+      #   要求「两边都相等」——比较的是算法类型和属性内容，<b>不是</b>算法名，也不是行为是否等价。
+      #   于是：主表用 CLASS_BASED、明细表用 ABS_MOD（都按 %2 路由）→ 类型不同 → 首次连库即抛
+      #     InvalidBindingTablesException: Invalid binding table configuration.
+      #   注意这个异常发生在 Hibernate 取元数据的 getConnection() 里，会被降级成 HHH000342 警告，
+      #   应用仍然启动成功，只有「数据源自检」日志和后续接口的 500 暴露它（实测见 docs §3.1）。
+      #   同理 props 少写一个 sharding-count 也会被拒。另外 checkBindingTablesNumericSuffix 还要求
+      #   物理表后缀必须是数字（t_x_a 这种字母后缀不能进绑定表）。
+      #   结论：绑定表的「同构」是配置层面的严格同构，不是语义层面的相似。
+      # ------------------------------------------------------------------
+      # 内置 Hint 算法 HINT_INLINE：不写 algorithm-expression 时默认表达式是「Hint 值即目标名」，
+      # 所以代码里要 addDatabaseShardingValue("t_travel_route_log", "ds_1") 传数据源名本身。
+      # 文档常见的 algorithm-expression: ds_${0..1} 属于行内表达式（非 Spring 占位符），
+      # 按项目约定不写入配置文件，语法说明放在 docs/shardingsphere-learning-guide.md。
+      # HINT_INLINE 只实现 HintShardingAlgorithm，不属于自动分表算法，所以可以配在 tables 段。
+      database_hint_inline:
+        type: HINT_INLINE
+      # 自定义 Hint 算法：见 RouteLogTableHintShardingAlgorithm，Hint 值传分表下标 0 / 1
+      route_log_table_hint:
+        type: TABLE_INDEX_FROM_HINT
+
+    keyGenerators:
+      # SNOWFLAKE：64 位雪花算法，无需与数据库交互即可生成分布式唯一 ID
+      snowflake:
+        type: SNOWFLAKE
+
+    auditors:
+      # DML_SHARDING_CONDITIONS：SQL 没有分片键条件时直接抛异常。
+      # 5.5.3 只有这一个内置审计实现（见 jar 内 META-INF/services/...ShardingAuditAlgorithm），
+      # 且它拦截的是「所有 DMLStatement」——SelectStatement 也属于 DMLStatement，所以 SELECT 同样被审计。
+      dml_sharding_conditions:
+        type: DML_SHARDING_CONDITIONS
+
+  # ----------------------------- 广播表规则 -----------------------------
+  # t_travel 在每个分片库存一份完全相同的数据：
+  # 1）写操作会同时下发到所有分片；2）与分片表 JOIN 时可下推到分片本地执行，不必跨库聚合
+  - !BROADCAST
+    tables:
+      - t_travel
+
+props:
+  # 打开后日志输出 Logic SQL / Actual SQL / Source，是观察分片路由最直接的手段
+  sql-show: true

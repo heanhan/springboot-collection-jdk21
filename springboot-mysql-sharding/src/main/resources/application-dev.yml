@@ -1,0 +1,14 @@
+# 开发环境：打开 SQL 日志，方便观察「逻辑 SQL -> 真实 SQL」的改写过程
+spring:
+  jpa:
+    show-sql: true
+    properties:
+      hibernate:
+        use_sql_comments: true
+logging:
+  level:
+    # ShardingSphere 打印 Logic SQL / Actual SQL 的 logger 名来自 SQLLogger 的 @Slf4j(topic = ...)，
+    # 5.5.x 是 org.apache.shardingsphere.sql（老文档里的 ShardingSphere-SQL 已不再使用）；
+    # 只有规则文件 props.sql-show=true 时才会输出，这里把级别显式设为 info 以便被 dev 的日志过滤器放行
+    org.apache.shardingsphere.sql: info
+    org.hibernate.SQL: debug

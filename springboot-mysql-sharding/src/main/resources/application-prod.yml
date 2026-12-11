@@ -1,0 +1,10 @@
+# 生产环境：关闭 SQL 日志。真正的开关是规则 YAML 里的 props.sql-show（要一并改成 false），
+# 这里的 logger 级别只是第二道保险；名字必须是 org.apache.shardingsphere.sql，
+# 5.5.x 的 SQLLogger 用这个 topic，旧文档里的 ShardingSphere-SQL 在本版本已经不存在（写了不报错，但完全不生效）。
+spring:
+  jpa:
+    show-sql: false
+logging:
+  level:
+    root: warn
+    org.apache.shardingsphere.sql: warn

@@ -1,0 +1,82 @@
+# =====================================================================================
+# 场景五：影子库（对应 Spring Profile = shadow）
+# 应用侧连接串：jdbc:shardingsphere:classpath:sharding/shadow-rule.yaml
+#
+# 用途：全链路压测 / 灰度验证时，让「带压测标记」的流量整库落到影子库，生产数据不受污染。
+# 5.5.x 的影子特性以「影子库」为单位（早期版本的影子表后缀写法已移除）：
+#   dataSources 声明 生产库 -> 影子库 的映射，命中影子算法的 SQL 直接切换到影子数据源执行。
+# 判定方式（本文件演示第一种，代码里另附 HintManager 写法）：
+#   VALUE_MATCH —— 指定列的值等于配置值即判为压测流量（列名 column，值 value，作用操作 operation）
+#   REGEX_MATCH —— 指定列的值匹配正则即判为压测流量
+#   SQL_HINT    —— 由 SQL 前置注释 /* SHARDINGSPHERE_HINT: SHADOW=true */ 标记压测流量
+# =====================================================================================
+databaseName: sharding_tutorial_shadow
+
+mode:
+  type: Standalone
+  repository:
+    type: JDBC
+
+dataSources:
+  # 生产库
+  ds_prod:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_shadow_prod?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+  # 影子库：表结构与生产库完全一致
+  ds_shadow:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_shadow_test?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+
+rules:
+  - !SHADOW
+    dataSources:
+      # key 是影子映射组名，productionDataSourceName / shadowDataSourceName 引用上面 dataSources 的名字
+      travel_shadow_group:
+        productionDataSourceName: ds_prod
+        shadowDataSourceName: ds_shadow
+    shadowAlgorithms:
+      # INSERT 语句中 stress_tag = 1 时判定为压测流量（operation 可限定只作用于某类 DML）
+      stress_tag_value_match:
+        type: VALUE_MATCH
+        props:
+          column: stress_tag
+          value: "1"
+          operation: insert
+      # 备选：正则匹配
+      # stress_tag_regex_match:
+      #   type: REGEX_MATCH
+      #   props:
+      #     column: stress_tag
+      #     regex: ^1$
+      # 备选：SQL Hint（配合 SQL 前置注释使用）
+      # stress_tag_hint_match:
+      #   type: SQL_HINT
+    tables:
+      t_travel_order:
+        # 注意这里填的是上面 dataSources 里的「映射组名」travel_shadow_group，不是生产数据源名 ds_prod。
+        # 依据：ShadowRuleConfigurationChecker.checkShadowTableDataSourcesReferences 拿 tables[*].dataSourceNames
+        # 与 ShadowDataSourceConfiguration::getName（即映射组名）比对，写错会抛
+        # ShadowDataSourceMappingNotFoundException: No available shadow data sources mappings in shadow table 't_travel_order'.
+        # 本模块实测过写成 ds_prod 的情况：异常在首次 getConnection() 时抛出，被 Hibernate 降级成
+        # HHH000342 警告，应用仍启动成功，只有「数据源自检」日志与接口的 500 会暴露它（见 docs §3.1）。
+        # 框架再用该组里的 productionDataSourceName -> shadowDataSourceName 完成库切换。
+        dataSourceNames:
+          - travel_shadow_group
+        shadowAlgorithmNames:
+          - stress_tag_value_match
+
+  # 与读写分离场景同理：!SHADOW 只描述「哪个库是影子库」，不注册表元数据，
+  # 必须再配 !SINGLE 才会把物理表登记进逻辑元数据，否则 SQL 绑定阶段抛 TableNotFoundException。
+  # "*.*" 表示扫描（聚合后的）数据源里的所有表；生产库与影子库会被聚合成同一张逻辑表 t_travel_order。
+  - !SINGLE
+    tables:
+      - "*.*"
+
+props:
+  sql-show: true

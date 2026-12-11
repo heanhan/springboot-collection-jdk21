@@ -1,0 +1,14 @@
+# 场景五：影子库（压测流量整库隔离）
+# 应用只连接 ShardingSphere 驱动，影子路由由 shadow-rule.yaml 决定
+spring:
+  datasource:
+    url: jdbc:shardingsphere:classpath:sharding/shadow-rule.yaml
+
+# 仅用于「验证影子库真的收到了压测数据」的直连信息（见 ShadowDatabaseServiceImpl#verifyPhysicalDatabases）。
+# 应用业务读写仍然只走上面的驱动地址，这段配置不参与分片数据源。
+tutorial:
+  shadow:
+    production-url: jdbc:mysql://172.16.75.105:3306/sharding_shadow_prod?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    shadow-url: jdbc:mysql://172.16.75.105:3306/sharding_shadow_test?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456

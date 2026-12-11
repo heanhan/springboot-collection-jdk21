@@ -1,0 +1,5 @@
+# 场景一：分库分表 + 绑定表 + 广播表 + 分布式主键
+# 规则文件位置：src/main/resources/sharding/sharding-rule.yaml
+spring:
+  datasource:
+    url: jdbc:shardingsphere:classpath:sharding/sharding-rule.yaml

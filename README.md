@@ -51,7 +51,7 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 | springboot-jpa | 8388（context-path `/jpa`） | Spring Data JPA + Hibernate 6.2 + Druid | [README](springboot-jpa/README.md) |
 | springboot-mybatis-plus | 8989（context-path `/api/dev`）；交互前端 5190 | MyBatis-Plus 从入门到高阶场景学习教程：CRUD、分页、XML、JSON、枚举、批量、乐观锁、多租户、动态表名 | [README](springboot-mybatis-plus/README.md) |
 | springboot-mongodb | 8830 | MongoRepository + MongoTemplate | [README](springboot-mongodb/README.md) |
-| springboot-mysql-sharding | 8080（默认） | MySQL 分库分表（JPA + Druid，示例骨架） | [README](springboot-mysql-sharding/README.md) |
+| springboot-mysql-sharding | 9090（context-path `/sharding`） | ShardingSphere-JDBC 5.5.3 驱动模式学习案例：分库分表 / 自定义算法 / Hint / 绑定表 / 广播表 / 读写分离 / 字段加密 / 影子库（5 个 profile 各一套库） | [README](springboot-mysql-sharding/README.md) |
 | dynamic-datasource-jpa | 8200 | 多租户动态数据源 + RBAC + JWT 双 Token | [README](dynamic-datasource-jpa/README.md) |
 | dynamic-datasource-mybatis | 8210 | MyBatis 版动态数据源（骨架） | [README](dynamic-datasource-mybatis/README.md) |
 | redis-lettuce | 8830 | spring-data-redis + Lettuce 连接池 | [README](redis-lettuce/README.md) |
@@ -115,8 +115,33 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 - **集群一致性**：数据源变更经 Redis pub/sub 广播（`DataSourceChangePublisher/Listener`）；租户数据源健康检查与指标（Actuator）。
 - 本地开发凭据直接写在 resources 下的 `application.yml` / `application-dev.yml`（项目约定：禁止 `config/application-local.yml` 外置配置形式）。
 
-### dynamic-datasource-mybatis / springboot-mysql-sharding
-- 分别为 MyBatis 版动态数据源、分库分表的示例骨架，结构与其他模块一致，可按需扩展。
+### dynamic-datasource-mybatis
+- MyBatis 版动态数据源示例骨架，结构与其他模块一致，可按需扩展。
+
+### springboot-mysql-sharding（ShardingSphere-JDBC 学习案例）
+- **接入方式**：驱动模式。`spring.datasource.driver-class-name` 换成 `ShardingSphereDriver`，
+  `url` 写成 `jdbc:shardingsphere:classpath:sharding/xxx.yaml`；真实数据源、连接池与全部规则都声明在 YAML 里。
+  5.3.0 起官方移除 spring-boot-starter，且 `shardingsphere-jdbc` 对各特性模块是 test scope，
+  用哪个特性就必须显式依赖哪个模块（根 pom 已逐个声明 5.5.3 版本）。
+- **5 个场景 = 5 个 Spring Profile = 5 套独立物理库**，互不干扰：
+  `sharding`（分库分表 + 绑定表 + 广播表 + 分布式主键 + Hint + 分片审计）、
+  `custom`（SPI 自定义分片算法：`USER_ID_ABS_MOD_DB` / `COMMENT_MONTH_TABLE` / `TABLE_INDEX_FROM_HINT`）、
+  `readwrite`（一写二从 + ROUND_ROBIN + `transactionalReadQueryStrategy: PRIMARY`）、
+  `encrypt`（密文列 + MD5 辅助查询列，等值改写与自动解密）、
+  `shadow`（按 `stress_tag` 列值整库切影子库）。启动示例 `--spring.profiles.active=dev,sharding`。
+- **教学要点**（均对照 5.5.3 源码核对）：`ShardingStandardRouteEngine` 中「库表策略都为 hint 才整体走 hint 路由」，
+  故 Hint 分片专门建了 `t_travel_route_log`；内置 `MOD` 用 `BigInteger.mod`（欧几里得取模，恒非负），
+  与 `Math.abs(v % c)` 在 `count≥3` 且负值时结果不同；加密列 `LIKE` 会抛
+  `MissingMatchedEncryptQueryAlgorithmException`；5.5 的影子特性是「影子库」而非旧的影子表前缀。
+- **约定**：分片表主键不使用 AUTO_INCREMENT，由 SNOWFLAKE 生成（实体仍写 `GenerationType.IDENTITY`，
+  靠 `getGeneratedKeys()` 回读框架注入的 ID）；广播表主键由应用侧 `Snowflake` 显式赋值；
+  `ddl-auto: none`，库表全部由 `src/main/resources/sql/01-schema.sql` 建立。
+- **上手**：`bash springboot-mysql-sharding/scripts/init-sharding-mysql.sh`（建表 + 灌读写分离演示数据，幂等；
+  该场景三库未配真实主从复制，必须靠 `02-seed-readwrite.sql` 的 remark 标记才能观察轮询）→
+  按场景启动 → 看日志中 `ShardingSphere-SQL` 的 Logic SQL / Actual SQL。
+  接口文档 <http://localhost:9090/sharding/doc.html>，场景导览 `GET /sharding/api/tutorial/guide`。
+- **原理文档**：`springboot-mysql-sharding/docs/shardingsphere-learning-guide.md`（21 章，含行内表达式语法、
+  内置算法 props 全表、排错速查表与自测题）。
 
 ---
 

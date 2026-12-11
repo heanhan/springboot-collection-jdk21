@@ -1,0 +1,64 @@
+# =====================================================================================
+# 场景四：字段加密（对应 Spring Profile = encrypt）
+# 应用侧连接串：jdbc:shardingsphere:classpath:sharding/encrypt-rule.yaml
+#
+# 加密规则把「逻辑列名」映射到「物理密文列名」：
+#   写入：应用写逻辑列 real_name 的值，落库时改写为 real_name_cipher，值为密文；
+#   查询：WHERE real_name = ? 被改写为 WHERE real_name_cipher = ?（AES 是确定性加密，同明文同密文，等值可命中）；
+#   辅助查询列：MD5 摘要列 phone_assisted，用于「只存摘要不存密文」的等值检索场景；
+#   返回结果：5.5.x 会在结果归并阶段自动解密——EncryptMergedResult 按「逻辑列」找到密文列并调用加密器的 decrypt()，
+#            因此 SELECT 逻辑列拿到的是明文；要看密文必须绕开驱动直查物理列（本模块 /api/customer/detail 直连 MySQL 复现）。
+# 因此加密列只能做等值查询，LIKE / 排序 / 聚合都不支持（详见 docs 学习文档「局限」一节）。
+# =====================================================================================
+databaseName: sharding_tutorial_encrypt
+
+mode:
+  type: Standalone
+  repository:
+    type: JDBC
+
+dataSources:
+  encrypt_ds:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://172.16.75.105:3306/sharding_encrypt?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456
+
+rules:
+  - !ENCRYPT
+    tables:
+      t_travel_customer:
+        columns:
+          # 逻辑列 real_name -> 物理列 real_name_cipher
+          real_name:
+            cipher:
+              name: real_name_cipher
+              encryptorName: aes_encryptor
+          # 一个逻辑列可以同时配置密文列与辅助查询列
+          phone:
+            cipher:
+              name: phone_cipher
+              encryptorName: aes_encryptor
+            assistedQuery:
+              name: phone_assisted
+              encryptorName: md5_assisted
+          id_card:
+            cipher:
+              name: id_card_cipher
+              encryptorName: aes_encryptor
+    encryptors:
+      # AES：可逆加密，aes-key-value 为明文密钥（此处是学习用示例密钥；生产环境应由 KMS 下发，不得入库）
+      aes_encryptor:
+        type: AES
+        props:
+          aes-key-value: shardingTutorialAesKey
+          digest-algorithm-name: SHA-1
+      # MD5：不可逆摘要，配合 assistedQuery 支撑等值查询
+      md5_assisted:
+        type: MD5
+        props:
+          salt: shardingTutorialSalt
+
+props:
+  sql-show: true

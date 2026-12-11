@@ -1,0 +1,4 @@
+# 场景二：自定义分片算法（SPI 注册），按评价月份分表
+spring:
+  datasource:
+    url: jdbc:shardingsphere:classpath:sharding/custom-sharding-rule.yaml

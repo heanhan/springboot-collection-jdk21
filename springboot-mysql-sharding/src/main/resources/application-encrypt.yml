@@ -1,0 +1,14 @@
+# 场景四：字段加密（密文列 + MD5 辅助查询列）
+# 应用只连接 ShardingSphere 驱动，加解密规则由 encrypt-rule.yaml 决定
+spring:
+  datasource:
+    url: jdbc:shardingsphere:classpath:sharding/encrypt-rule.yaml
+
+# 仅用于「验证库里存的确实是密文」的直连信息（见 TravelCustomerServiceImpl#fillCipherSnapshot）。
+# 必须直连物理库：加密规则的逻辑元数据只暴露明文列，*_cipher / *_assisted 走驱动查不到。
+# 这段配置不参与分片数据源，业务读写仍然只走上面的驱动地址。
+tutorial:
+  encrypt:
+    jdbc-url: jdbc:mysql://172.16.75.105:3306/sharding_encrypt?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: abcd@123456

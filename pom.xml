@@ -66,6 +66,10 @@
              连接池退回 HikariCP；需要 Druid 生效的模块改用 Boot 3 专用 starter -->
         <druid-boot3.version>1.2.28</druid-boot3.version>
         <mybatis-plus.version>3.5.7</mybatis-plus.version>
+        <!-- ShardingSphere-JDBC（原 Sharding-JDBC）：5.3.0 起官方移除 spring-boot-starter，
+             只能以「JDBC 驱动模式」接入：spring.datasource.url 写成 jdbc:shardingsphere:classpath:xxx.yaml，
+             分库分表 / 读写分离 / 加密 / 影子表等能力全部由该 YAML 规则文件声明 -->
+        <shardingsphere.version>5.5.3</shardingsphere.version>
 
         <!-- 缓存 / 消息中间件 -->
         <redisson.version>3.27.0</redisson.version>
@@ -283,6 +287,70 @@
                 <groupId>com.example.elasticsearch.starter</groupId>
                 <artifactId>elasticsearch-springboot-starter</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+
+            <!-- 分库分表：ShardingSphere-JDBC 驱动模式（原 Sharding-JDBC）。
+                 官方 shardingsphere-bom 的父 POM「shardingsphere-distribution」未发布到中央仓库，无法 import，
+                 因此在此逐个声明特性模块版本；shardingsphere-jdbc 对各特性模块是 test scope，
+                 使用哪个特性就必须显式依赖哪个模块，故逐一列出 -->
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-jdbc</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-sharding-core</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-broadcast-core</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-readwrite-splitting-core</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-encrypt-core</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-shadow-core</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-parser-sql-engine-mysql</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-standalone-mode-repository-jdbc</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-infra-data-source-pool-hikari</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-infra-url-classpath</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <!-- 权限规则（!AUTHORITY）的默认实现：驱动模式启动时总会装配默认权限规则，
+                 其 privilege type 默认值是 ALL_PERMITTED，对应 SPI 实现 AllPermittedPrivilegeProvider
+                 只存在于本模块（shardingsphere-authority-core 只放了常量与规则类，不含实现），
+                 缺失时报 ServiceProviderNotFoundException: ... PrivilegeProvider with type 'ALL_PERMITTED' -->
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-authority-simple</artifactId>
+                <version>${shardingsphere.version}</version>
             </dependency>
 
             <!-- Spring Cloud 与 Alibaba BOM：供 Nacos 注册发现等微服务组件使用（oauth-auth-service 已接入） -->
