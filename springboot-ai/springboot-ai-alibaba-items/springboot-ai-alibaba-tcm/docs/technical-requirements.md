@@ -2,7 +2,8 @@
 
 - 文档版本：V1.3
 - 文档状态：开发设计基线，尚未实施；不代表已经完成接口联调或临床验证。
-- 本版补充：固定 Spring AI Alibaba 1.1.2.2，明确框架与应用职责、Skills 分层读取、步骤工具撤权、最终请求守卫、专家历史隔离、冻结前会诊准备、系统引用状态复核及最小验证链路；保留既有分流、独立四诊 SOP、分层记忆与上下文压缩设计。
+- 当前实现说明：模块内已有一个基于 Spring AI Alibaba 2.1.0.1 / Spring AI 2.1.0 / Spring Boot 4.2.0 的最小可运行示例（规则分诊 + 张仲景 ReactAgent + Skills + 中医工具 + StateGraph），入口与接口见模块 [README](../../README.md)。该示例远小于本文完整企业级设计，仅用于框架学习；本文其余章节仍是目标设计。
+- 本版补充：固定 Spring AI Alibaba 2.1.0.1，明确框架与应用职责、Skills 分层读取、步骤工具撤权、最终请求守卫、专家历史隔离、冻结前会诊准备、系统引用状态复核及最小验证链路；保留既有分流、独立四诊 SOP、分层记忆与上下文压缩设计。
 - 适用范围：一期本地开发、合成病例验证及后续真实 HIS 接入预留。
 - 需求优先级：用户最新确认的需求高于此前讨论稿；RAG 服务不配置 MySQL，Mem0 使用独立 PostgreSQL＋pgvector 记忆库，不与 RAG 混表或跨库读表。
 - 阅读对象：后端开发、AI/RAG 开发、测试、集成与医学审核人员。
@@ -93,8 +94,8 @@ RAG 库和记忆库在开发环境可共用 PostgreSQL 实例，但数据库、�
 ### 2.3 技术基线
 | 项目 | 基线 |
 |---|---|
-| JDK / Spring Boot | 21 / 3.5.16，继承根工程 |
-| Spring AI Alibaba / Spring AI | 1.1.2.2 / 1.1.2，继承 items |
+| JDK / Spring Boot | 21 / 4.2.0，继承 springboot-ai-alibaba-items 父 POM（与仓库根 Boot 3.5 线隔离） |
+| Spring AI Alibaba / Spring AI | 2.1.0.1 / 2.1.0，继承 items 父 POM 的 BOM |
 | Agent | spring-ai-alibaba-agent-framework；外层 StateGraph 确定性编排，内层 ReactAgent 执行受限任务 |
 | Chat / Embedding | Spring AI OpenAI 集成；分别配置模型 |
 | MCP | Spring AI MCP Client/Server，Streamable HTTP，端点 `/mcp` |
@@ -106,7 +107,7 @@ RAG 库和记忆库在开发环境可共用 PostgreSQL 实例，但数据库、�
 
 开发环境默认选 MySQL 8.4、PostgreSQL 16＋pgvector 0.8.x；交付时锁定具体镜像标签或摘要，不使用浮动 latest。
 
-注意根 POM 显式覆盖了 Hibernate 6.2.7.Final。tcm 引入 JPA 时应局部对齐 Spring Boot 3.5.16 管理的 Hibernate 依赖集合并验证，不直接沿用旧覆盖，不修改无关模块。RAG 不引入 Hibernate。
+当前 tcm 示例不引入 JPA / Hibernate。后续完整实现引入 JPA 时，应以当前模块继承的 Spring Boot 4.2.0 管理的依赖集合并验证，不沿用仓库根 POM 的旧版本覆盖，不修改无关模块。RAG 不引入 Hibernate。
 
 ### 2.4 包与依赖约束
 - tcm 根包 `com.example.ai.alibaba.tcm`，按 `api/application/domain/infrastructure/agent` 分层。
@@ -114,7 +115,7 @@ RAG 库和记忆库在开发环境可共用 PostgreSQL 实例，但数据库、�
 - 模拟 HIS 根包 `com.example.ai.alibaba.tcm.mockhis`。
 - tcm 不连接 PostgreSQL，RAG 不连接 MySQL；服务之间不得跨库读表。
 - 不同时引入 DashScope 与本地 OpenAI starter，不引入 AgentScope starter。
-- Spring AI Alibaba 固定为 1.1.2.2，Spring AI 固定为 1.1.2；不因官网推荐表仍列其他版本而降级。框架、Graph、Skills 的 API 和默认行为以 1.1.2.2 对应源码及测试为准，MCP SDK 以该依赖组合实际解析版本为准。
+- Spring AI Alibaba 固定为 2.1.0.1，Spring AI 固定为 2.1.0；不因官网推荐表仍列其他版本而降级。框架、Graph、Skills 的 API 和默认行为以 2.1.0.1 对应源码及测试为准，MCP SDK 以该依赖组合实际解析版本为准。
 - 官网教程及其 main 分支示例仅作为接入参考；D2 记录实际依赖树、源码版本、接入点和验证结果。不将基础工程编译通过等同于 Agent/Skills/MCP/oMLX 链路通过。
 - 记忆业务放在 `application/memory`、`domain/memory`，上下文编排放在 `agent/context`，Mem0 REST 适配放在 `infrastructure/memory`；框架 Hook 和 SDK API 不泄露到领域层。
 
@@ -202,7 +203,7 @@ Agent 注册配置至少包含 `agentId/displayName/specialties/school/symptomTa
 - 程序校验专家存在、启用、症状适用范围、人群/场景限制、排除条件、工具权限和会诊数量；不接受模型自行创建的新 Agent。
 - 没有适合专家时返回 OUT_OF_SCOPE，不强制分配；必要分流信息不足时返回 NEEDS_INFORMATION。医生可从符合当前适用范围的已启用专家中指定目标，不能绕过风险、授权或排除条件。
 - 默认一个主诊，至多一个会诊，串行执行；需要更多专家属于后续扩展。
-- 各 Agent 消息历史独立，共享不可变事实和授权证据；专家观点不能被其他专家写成患者事实。外层 Graph 只传递经过校验的交接对象和结果引用，不传父级完整 messages；各专家使用独立 outputKey。若使用框架子 Agent 适配，显式验证 includeContents(false)、returnReasoningContents(false) 的1.1.2.2语义，不能依赖默认历史共享或仅靠开关替代访问控制。
+- 各 Agent 消息历史独立，共享不可变事实和授权证据；专家观点不能被其他专家写成患者事实。外层 Graph 只传递经过校验的交接对象和结果引用，不传父级完整 messages；各专家使用独立 outputKey。若使用框架子 Agent 适配，显式验证 includeContents(false)、returnReasoningContents(false) 的2.1.0.1语义，不能依赖默认历史共享或仅靠开关替代访问控制。
 - 冻结前任一已分配专家缺少必需资料时，整轮返回 NEEDS_INFORMATION，不跳过其准备阶段；不得默默移除会诊来宣称资料齐全。冻结后会诊非安全性执行失败可保留已完成主诊意见，报告标记 PARTIAL，明确缺少哪位专家。风险、授权或来源失效仍按全轮终止规则处理，不能用 PARTIAL 绕过。
 - 多 Agent 共用一个本地模型是允许的；意见一致不代表独立医学验证，不输出投票式确诊或模型自报诊断概率。
 
@@ -353,7 +354,7 @@ SKILL.md 是专家诊疗流程的说明与受控步骤契约，不是自动执�
 | 证据核验 | 检索支持/反向文献，必要时比较病例及读取原文 | knowledge_mcp；find_similar_cases、read_reference 按需调用；无匹配不伪造证据 |
 | 结果交付 | 汇总辅助辨证、分歧、缺项及后续核实问题 | 通过报告 Schema/来源/风险检查后交医生审核；实际治疗由医生决策，不产生处方、剂量或医嘱 |
 
-步骤契约采用 SKILL.md 中唯一的“执行契约”YAML 块，由应用读取为白名单数据结构；根结构包含 `schemaVersion/agentId/skillVersion/sections/steps/explanationStep`，sections 为章节白名单，steps 是正式分析按执行顺序排列的列表；助理和专家必须另有 explanationStep，结构与普通步骤相同，但不放入 steps。stepId 在两者之间也必须唯一。框架技能元数据仍按1.1.2.2要求提供。每步必填 `stepId/phase/instructionRefs/title/goal/prerequisites/toolPolicy/allowedTools/inputRequirements/outputRequirements/completionCheck/onMissing/onFailure`；required 默认 true，仅 required=false 的步骤可配置 applicabilityCheck 判定不适用。IF_NEEDED 必须指定 toolNeededCheck；可选 toolArguments 只允许相应工具 schema 的非保留参数。枚举及检查项映射到 Java 已注册策略，禁止脚本、任意表达式和模型改写执行契约。
+步骤契约采用 SKILL.md 中唯一的“执行契约”YAML 块，由应用读取为白名单数据结构；根结构包含 `schemaVersion/agentId/skillVersion/sections/steps/explanationStep`，sections 为章节白名单，steps 是正式分析按执行顺序排列的列表；助理和专家必须另有 explanationStep，结构与普通步骤相同，但不放入 steps。stepId 在两者之间也必须唯一。框架技能元数据仍按2.1.0.1要求提供。每步必填 `stepId/phase/instructionRefs/title/goal/prerequisites/toolPolicy/allowedTools/inputRequirements/outputRequirements/completionCheck/onMissing/onFailure`；required 默认 true，仅 required=false 的步骤可配置 applicabilityCheck 判定不适用。IF_NEEDED 必须指定 toolNeededCheck；可选 toolArguments 只允许相应工具 schema 的非保留参数。枚举及检查项映射到 Java 已注册策略，禁止脚本、任意表达式和模型改写执行契约。
 
 以下仅展示一个步骤片段，不是完整技能文件；完整 SOP 必须包含上述全部必要阶段及专家自己的医学流程说明：
 ```yaml
@@ -383,8 +384,8 @@ onFailure: STOP_WITH_DEPENDENCY_ERROR
 - 需要医生补录时，将步骤记为 BLOCKED，本轮返回 NEEDS_INFORMATION 并释放执行资源；医生用 FACT_SUPPLEMENT 显式确认，生成新快照和新 run 后重新检查步骤条件，不把旧 run 当作自动恢复。知识性追问仍是 QUESTION，不能自动写入事实。
 - 运行绑定技能版本及内容哈希，步骤审计关联 runId、agentId、stepId、skillVersion、来源与工具 callId。运行中不热换 SOP；新版本用于新 run，若旧版本被停用则终止其继续调用，不静默切换。压缩后需要的当前步骤内容必须重新加载。
 
-### 4.13 Spring AI Alibaba 1.1.2.2 接入契约
-以下是应用实现要求，框架类型是待以1.1.2.2源码核验的接入点，不宣称网页示例已在本工程运行。
+### 4.13 Spring AI Alibaba 2.1.0.1 接入契约
+以下是应用实现要求，框架类型是待以2.1.0.1源码核验的接入点，不宣称网页示例已在本工程运行。
 
 | 能力 | 框架接入点 | 本项目必须实现的边界 |
 |---|---|---|
@@ -401,7 +402,7 @@ onFailure: STOP_WITH_DEPENDENCY_ERROR
 - sections 每项包含 `sectionId/resourcePath/headingId/contentHash`。路径只来自已校验清单，映射 SKILL.md、该技能 references/ 或明确获准的公共资料；instructionRefs 引用 sectionId，标题锚点必须唯一。公共资料版本也固定在清单内。
 - 新增本地工具 `read_skill_section({sectionId})`：应用从当前 run/Agent/step 确定技能版本，只允许读取本步骤 instructionRefs；返回正文、版本和哈希，不接受任意路径、URL 或模型自报技能版本。超出当前预算则拒绝或停止，不截断后声称完整。主文件已包含对应正文时可直接登记其覆盖范围。
 - 系统规则与当前步骤必需约束始终进入受保护输入；扩展正文移出窗口后，下一次使用前重新装载。技能“已激活”不代表内容仍在当前请求中。
-- 不将所有 MCP 工具注册成不受限制的默认工具。1.1.2.2 中空 tools、默认回调、动态回调及 groupedTools 的合并行为须在 D2 核验；禁止以 `tools=[]` 推定全部禁用。NONE 的验收依据是最终请求确实没有 MCP schema，伪造调用也无法到达 MCP Server。本地技能读取及经验证的输出格式化工具按各自白名单单独管理。
+- 不将所有 MCP 工具注册成不受限制的默认工具。2.1.0.1 中空 tools、默认回调、动态回调及 groupedTools 的合并行为须在 D2 核验；禁止以 `tools=[]` 推定全部禁用。NONE 的验收依据是最终请求确实没有 MCP schema，伪造调用也无法到达 MCP Server。本地技能读取及经验证的输出格式化工具按各自白名单单独管理。
 - 一期同一模型响应中的工具调用串行执行，每个调用及重试单独校验和审计。整批返回处理完成后才推进步骤；前一个结果触发风险、失效或取消时，剩余调用不执行，按工具协议记录拒绝结果或终止运行，不留下可继续发送的孤立工具链。
 
 请求执行顺序：
@@ -546,7 +547,7 @@ FOUR_DIAGNOSIS 按 `inspection/auscultationOlfaction/inquiry/palpation` 分组�
 - 只展示简要临床依据及证据，不展示模型隐藏思考过程。
 
 ### 6.4 oMLX 结构化输出适配
-- 分流、步骤和汇总使用各自 DTO/JSON Schema，不以一个最终报告 schema 约束所有中间输出；统一适配器解析、校验并转换为业务对象。框架 call/invoke 返回文本还是 structured_output，由1.1.2.2验证后封装，领域层不依赖该细节。
+- 分流、步骤和汇总使用各自 DTO/JSON Schema，不以一个最终报告 schema 约束所有中间输出；统一适配器解析、校验并转换为业务对象。框架 call/invoke 返回文本还是 structured_output，由2.1.0.1验证后封装，领域层不依赖该细节。
 - 默认 `CHAT_OUTPUT_MODE=PROMPT_JSON`：以 DTO 生成明确格式指令、应用解析 JSON 并执行 Schema、事实引用、权限和医疗边界校验；格式指令进入最终预算。该模式不主动请求服务端原生格式约束，不表示模型必然输出合法 JSON。
 - 可选 NATIVE_SCHEMA / TOOL_SCHEMA 仅在 D2 证明对应 oMLX 模型支持后显式启用。使用 OpenAiChatModel 不代表 OpenAI 兼容服务支持相同 response_format；必须验证参数被接受且实际生效、与 tool_calls 共存，以及未知参数被忽略/拒绝的行为。
 - 使用 outputType/outputSchema 前验证框架实际选择的原生、提示增强或工具策略。若框架自动选择与配置不同，使用适配器显式构造已验证请求；未能约束则该模式不可启用，不在运行中静默切换。
@@ -928,7 +929,7 @@ tcm:
 | 阶段 | 工作包 | 交付物与完成条件 |
 |---|---|---|
 | D1 基础工程 | 三个Java服务及记忆适配服务结构、配置、迁移、认证边界、依赖核验 | 各自启动；tcm只连MySQL，RAG和Mem0各用独立PostgreSQL库 |
-| D2 模型与协议 | 固定1.1.2.2框架接入、oMLX Chat/Embedding/结构化输出、MCP、模拟HIS、Mem0兼容性验证 | 完成下列D2最小验证清单，记录实际请求与依赖版本；未通过不启用对应能力，不以官网示例替代验证 |
+| D2 模型与协议 | 固定2.1.0.1框架接入、oMLX Chat/Embedding/结构化输出、MCP、模拟HIS、Mem0兼容性验证 | 完成下列D2最小验证清单，记录实际请求与依赖版本；未通过不启用对应能力，不以官网示例替代验证 |
 | D3 RAG入库 | PDF/Word解析、片段、病例接口、审核、异步索引 | 已审核资料可检索；未发布资料不可见 |
 | D4 RAG查询 | 三个只读MCP工具、内部引用状态接口、权限过滤、原文定位、撤回 | 检索与原文经MCP，系统复核经受签名REST；引用可追溯，故障与无匹配区分 |
 | D5 Agent编排 | 外层StateGraph、分流、独立SKILL、分阶段SOP、解释分支、专家隔离及上下文压缩 | 主诉→全部专家准备→冻结→主诊/会诊辨证→汇总→医生审核；步骤证据、最终请求守卫、撤权及70%/85%边界通过 |
@@ -936,7 +937,7 @@ tcm:
 | D7 联调验收 | 实际oMLX/Mem0、长对话、跨实例恢复、并发更正、租约失效、故障降级、容量及医学对照评测 | 列明通过项、阻塞项与未验证边界；单/双专家、记忆开关及压缩策略有可比结果，不把合成测试当临床效果 |
 
 D2 最小验证清单（仅用合成病例）：
-1. 锁定1.1.2.2及实际传递依赖，运行可执行 JAR，验证受控技能发现、完整主文件读取、章节白名单、版本哈希与无用户目录覆盖。
+1. 锁定2.1.0.1及实际传递依赖，运行可执行 JAR，验证受控技能发现、完整主文件读取、章节白名单、版本哈希与无用户目录覆盖。
 2. 验证技能工具激活→进入NONE步骤→最终请求无MCP工具→伪造调用被拒；覆盖空tools默认行为、旧groupedTools残留、压缩后重载和阶段重入。
 3. 验证接诊→双专家PREPARE→共享快照冻结→分别ANALYZE→汇总；会诊独有必要资料在冻结前获取，REQUIRED与有据复用均有真实记录。
 4. 验证每次模型/工具循环及动态schema后的最终守卫；含格式化、摘要、纠正和退避的调用账本与剩余期限一致，不重复计数、不漏计、不双重执行工具。
@@ -1035,4 +1036,4 @@ D2 最小验证清单（仅用合成病例）：
 - Mem0 OSS版本迁移：https://docs.mem0.ai/migration/oss-v2-to-v3
 - Mem0 OSS过滤：https://docs.mem0.ai/open-source/features/metadata-filtering
 
-官方文档及其链接的 main 分支代码可能随版本更新；示例中默认消息共享、全量技能读取、工具激活、摘要、Shell或自动重试不能直接作为本项目配置。Spring AI Alibaba 统一采用1.1.2.2；D2以该版本对应源码、实际依赖和oMLX请求验证接入行为，不因官网其他推荐版本降级，不把本文设计要求写成已验证能力。
+官方文档及其链接的 main 分支代码可能随版本更新；示例中默认消息共享、全量技能读取、工具激活、摘要、Shell或自动重试不能直接作为本项目配置。Spring AI Alibaba 统一采用 2.1.0.1；D2以该版本对应源码、实际依赖和oMLX请求验证接入行为，不因官网其他推荐版本降级，不把本文设计要求写成已验证能力。

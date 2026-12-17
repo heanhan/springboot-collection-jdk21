@@ -1,0 +1,21 @@
+server:
+  port: 8091
+
+spring:
+  application:
+    name: springboot-ai-alibaba-tcm
+
+  ai:
+    model:
+      chat: openai
+      # 本示例只需要对话模型，关闭 Embedding 自动配置避免多余 Bean
+      embedding: none
+    openai:
+      # 本地 OpenAI 兼容服务（oMLX / vLLM 等），base-url 需要保留 /v1
+      base-url: http://127.0.0.1:8000/v1
+      # 本地服务不校验该值，仅用于满足 OpenAI 客户端非空参数校验；真实云端凭据由部署平台注入
+      api-key: local-model
+      timeout: 120s
+      max-retries: 1
+      chat:
+        model: Qwen3.6-35B-A3B-5bit

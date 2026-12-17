@@ -1,5 +1,5 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.example</groupId>
@@ -11,30 +11,78 @@
     <packaging>jar</packaging>
 
     <name>springboot-ai-alibaba-hello</name>
-    <description>Spring AI Alibaba 入门示例：基于百炼 DashScope 的最简对话应用</description>
+    <description>Spring AI Alibaba 入门示例：DashScope ChatClient、流式输出、结构化输出、工具调用、会话记忆、ReactAgent</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
 
     <dependencies>
-        <!-- Web：对外提供 REST 接口触发对话 -->
+        <!-- Boot 4.2 使用拆分后的 Web MVC starter，默认嵌入 Tomcat -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
 
-        <!-- Spring AI Alibaba DashScope starter：SAA 1.1.2.2 的 BOM 不管理该 starter，需显式写版本 -->
+        <!-- 请求参数校验（@Valid / @NotBlank） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
+        <!-- DashScope starter 由 extensions-bom 管理版本，提供 ChatModel 自动配置 -->
         <dependency>
             <groupId>com.alibaba.cloud.ai</groupId>
             <artifactId>spring-ai-alibaba-starter-dashscope</artifactId>
-            <version>${spring-ai-alibaba.version}</version>
+        </dependency>
+
+        <!-- SAA Agent Framework：ReactAgent、FunctionToolCallback 编排 -->
+        <dependency>
+            <groupId>com.alibaba.cloud.ai</groupId>
+            <artifactId>spring-ai-alibaba-agent-framework</artifactId>
+        </dependency>
+
+        <!--
+          extensions-bom 在 dependencyManagement 中把 spring-ai-alibaba-dashscope 标记为 optional，
+          这个 optional 会沿传递依赖生效，导致 starter 的自动配置找不到 DashScopeApi/DashScopeChatModel，
+          必须在这里显式声明一次，版本仍由 extensions-bom 管理
+        -->
+        <dependency>
+            <groupId>com.alibaba.cloud.ai</groupId>
+            <artifactId>spring-ai-alibaba-dashscope</artifactId>
+        </dependency>
+
+        <!-- Spring AI 2.1 用 Session 保存会话事件，替代已弃用的 ChatMemory -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-session</artifactId>
+        </dependency>
+
+        <!-- 将 Session 历史接入 ChatClient 的会话记忆 Advisor -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-session-advisor</artifactId>
         </dependency>
     </dependencies>
 
     <build>
-        <finalName>${project.artifactId}</finalName>
+        <finalName>springboot-ai-alibaba-hello</finalName>
         <plugins>
-            <!-- 打包可执行 jar，版本由根工程 pluginManagement 统一管理 -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <!-- 与 Boot 父 POM 的默认 execution 使用相同 id，合并而不是重复执行 -->
+                        <id>repackage</id>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <mainClass>com.example.ai.alibaba.hello.AiAlibabaHelloApplication</mainClass>
+                </configuration>
             </plugin>
         </plugins>
     </build>

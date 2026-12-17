@@ -8,15 +8,15 @@ AI 专题聚合：Spring AI / LangChain4j / Spring AI Alibaba（DashScope）/ Ag
 |---|---|---|---|
 | springboot-spring-ai | Spring AI 2.1.0 / Spring Boot 4.2.0 | 8088 | [模块 README](springboot-spring-ai/README.md) |
 | springboot-langchain4j | LangChain4j 1.0.0 | 9620 | 本文件 |
-| springboot-ai-alibaba-items / hello | Spring AI Alibaba（DashScope） | 8080 | 本文件 |
-| springboot-ai-alibaba-items / tcm | Spring AI Alibaba 中医多智能体 | 见模块配置 | 本文件（resources/agents 配置） |
+| springboot-ai-alibaba-items / hello | Spring AI Alibaba 2.1.0.1 / Spring Boot 4.2.0（DashScope） | 8080 | [模块 README](springboot-ai-alibaba-items/README.md) |
+| springboot-ai-alibaba-items / tcm | Spring AI Alibaba 2.1.0.1 + Agent Framework / StateGraph（OpenAI 兼容本地模型） | 8091 | [模块 README](springboot-ai-alibaba-items/README.md) |
 | springboot-agent-scope | AgentScope Java 2.0.4，旅游多智能体 + RAG | 见模块配置 | [模块 README](springboot-agent-scope/README.md) 与其 docs/（架构/开发指南/RAG/长期记忆） |
 
 ## 环境准备（账号）
 
 | 依赖 | 说明 |
 |---|---|
-| DashScope API Key | 阿里云百炼平台申请（`sk-` 开头），配置到各模块 `application.yml` 的 api-key；hello 模块当前为环境变量占位示例，运行前替换为自己的 Key |
+| DashScope API Key | 阿里云百炼平台申请（`sk-` 开头）；hello 模块不写入配置文件，运行前在当前终端 `export AI_DASHSCOPE_API_KEY`，由 DashScope 客户端自动读取环境变量 |
 | MySQL / PostgreSQL(pgvector) | agent-scope 使用：知识正文 MySQL + 向量检索 PostgreSQL，连接信息见其模块配置与 README |
 
 > API Key 属个人凭据，不要提交真实 Key 到仓库。
@@ -57,6 +57,28 @@ java -jar springboot-ai/springboot-spring-ai/target/springboot-spring-ai.jar
 
 五个阶段均已完成，分阶段接口说明、启动命令和真实联调结果见 [Spring AI 学习模块 README](springboot-spring-ai/README.md)。
 
+## springboot-ai-alibaba-items 学习模块
+
+聚合模块独立继承 `spring-boot-starter-parent:4.2.0`，与仓库内 Boot 3.5 线隔离，包含 hello（DashScope 基础能力）与 tcm（中医多智能体）两个子模块：
+
+| 子模块 | 端口 | 内容 |
+|---|---|---|
+| springboot-ai-alibaba-hello | 8080 | DashScope ChatClient、SSE 流式、参数覆盖、结构化输出、`@Tool` 工具调用、Session 多轮记忆、ReactAgent |
+| springboot-ai-alibaba-tcm | 8091 | 张仲景 ReactAgent（SOUL/SKILL/四诊 SOP/工具/记忆）+ StateGraph 分诊（危险信号急诊 / 专家辨证） |
+
+```bash
+mvn -f springboot-ai/springboot-ai-alibaba-items/pom.xml clean package -DskipTests
+
+# hello：运行前在终端导出百炼 Key，不写入配置文件
+export AI_DASHSCOPE_API_KEY
+java -jar springboot-ai/springboot-ai-alibaba-items/springboot-ai-alibaba-hello/target/springboot-ai-alibaba-hello.jar
+
+# tcm：使用本地 OpenAI 兼容服务 http://127.0.0.1:8000/v1（配置见模块 application.yml）
+java -jar springboot-ai/springboot-ai-alibaba-items/springboot-ai-alibaba-tcm/target/springboot-ai-alibaba-tcm.jar
+```
+
+接口清单、调用示例、代码讲解与踩坑记录见 [Spring AI Alibaba 学习模块 README](springboot-ai-alibaba-items/README.md)。
+
 ## 启动
 
 ```bash
@@ -67,9 +89,9 @@ java -jar springboot-ai/springboot-langchain4j/target/*.jar
 
 ## 学习路径建议
 
-1. `springboot-ai-alibaba-hello`：通义模型对话入门（一个 Controller 跑通）。
+1. `springboot-ai-alibaba-hello`：通义模型对话、流式输出、工具调用、Session 记忆与 ReactAgent 入门。
 2. `springboot-langchain4j` / `springboot-spring-ai`：两大 Java AI 框架的 Chat 抽象对比。
-3. `springboot-ai-alibaba-tcm`：多智能体资源配置（resources/agents）。
+3. `springboot-ai-alibaba-tcm`：ReactAgent + Skills + 工具 + StateGraph 分诊的中医多智能体示例。
 4. `springboot-agent-scope`：完整多智能体 + RAG + 长期记忆实战（拆分 api/travel 两模块）。
 
 项目约定见仓库根 [AGENTS.md](../AGENTS.md)。

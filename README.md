@@ -218,11 +218,11 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 |---|---|---|
 | springboot-spring-ai | Spring AI 2.1.0 / Spring Boot 4.2.0 | 知识问答与知识整理学习项目：基础问答、SSE、Embedding、知识检索与 RAG、Session 会话记忆、MySQL/JPA + pgvector 持久化、MCP Server/Client、Observation 与 Prometheus 指标（8088） |
 | springboot-langchain4j | LangChain4j 1.0.0 | LangChain4j Chat 示例（9620） |
-| springboot-ai-alibaba-items / hello | Spring AI Alibaba（DashScope） | 通义模型对话入门（8080） |
-| springboot-ai-alibaba-items / tcm | Spring AI Alibaba | 中医多智能体示例（resources/agents 配置） |
+| springboot-ai-alibaba-items / hello | Spring AI Alibaba 2.1.0.1 / Spring Boot 4.2.0（DashScope） | DashScope 对话、SSE 流式、参数覆盖、结构化输出、@Tool 工具调用、Session 多轮记忆、ReactAgent（8080） |
+| springboot-ai-alibaba-items / tcm | Spring AI Alibaba 2.1.0.1 + ReactAgent / Skills / StateGraph | 中医多智能体示例：危险信号规则分诊 → 急诊分支或张仲景 Agent（六经辨证 + 配伍禁忌工具 + 会话记忆，8091） |
 | springboot-agent-scope | AgentScope Java 2.0.4 | **旅游多智能体 + RAG**：路由 Agent → 专家 Agent → 汇总 Agent；知识正文 MySQL + JPA，向量检索 PostgreSQL pgvector（应用层 JDBC），Embedding 走 OpenAI 兼容接口；两层长期记忆本地文件存储 |
 
-springboot-spring-ai 的五个学习阶段、接口清单、源码阅读顺序和联调记录见 [Spring AI 学习模块 README](springboot-ai/springboot-spring-ai/README.md)。agent-scope 拆分 `springboot-agent-scope-api`（公共请求 / 响应模型）与 `springboot-agent-scope-travel`（业务实现），学习文档见 [模块 README](springboot-ai/springboot-agent-scope/README.md) 与其 `docs/` 目录（架构、开发指南、RAG、长期记忆四篇）。
+springboot-spring-ai 的五个学习阶段、接口清单、源码阅读顺序和联调记录见 [Spring AI 学习模块 README](springboot-ai/springboot-spring-ai/README.md)；springboot-ai-alibaba-items 的升级说明、接口示例与代码教程见 [Spring AI Alibaba 学习模块 README](springboot-ai/springboot-ai-alibaba-items/README.md)。agent-scope 拆分 `springboot-agent-scope-api`（公共请求 / 响应模型）与 `springboot-agent-scope-travel`（业务实现），学习文档见 [模块 README](springboot-ai/springboot-agent-scope/README.md) 与其 `docs/` 目录（架构、开发指南、RAG、长期记忆四篇）。
 
 ---
 
@@ -289,3 +289,4 @@ interfaces → application → domain ← infrastructure
 - [DDD 新手指南](springboot-ddd-project/docs/ddd-beginner-guide.md) / [运行与验收手册](springboot-ddd-project/docs/operations.md)
 - [AgentScope README](springboot-ai/springboot-agent-scope/README.md) 及 `docs/` 四篇学习文档
 - [Spring AI 学习模块 README](springboot-ai/springboot-spring-ai/README.md) —— 五阶段知识问答、会话记忆、持久化、MCP 与可观测性实战
+- [Spring AI Alibaba 学习模块 README](springboot-ai/springboot-ai-alibaba-items/README.md) —— SAA 2.1.0.1 + Boot 4.2.0：hello 基础能力与 tcm 中医多智能体教程
