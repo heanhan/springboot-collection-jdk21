@@ -3,6 +3,7 @@ package com.example.portal.config;
 import com.example.common.exceptins.BizException;
 import com.example.oauth.security.starter.UserContextHolder;
 import com.example.portal.service.AccessLogService;
+import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
@@ -14,11 +15,8 @@ public class PortalAccessInterceptor implements HandlerInterceptor {
     private static final String START_TIME = "portal.startTime";
     private static final String CURRENT_USER = "portal.currentUser";
 
-    private final AccessLogService accessLogService;
-
-    public PortalAccessInterceptor(AccessLogService accessLogService) {
-        this.accessLogService = accessLogService;
-    }
+    @Resource
+    private AccessLogService accessLogService;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {

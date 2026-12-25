@@ -1,5 +1,6 @@
 package com.example.portal.config;
 
+import jakarta.annotation.Resource;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -7,11 +8,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
-    private final PortalAccessInterceptor accessInterceptor;
-
-    public WebMvcConfig(PortalAccessInterceptor accessInterceptor) {
-        this.accessInterceptor = accessInterceptor;
-    }
+    @Resource
+    private PortalAccessInterceptor accessInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {

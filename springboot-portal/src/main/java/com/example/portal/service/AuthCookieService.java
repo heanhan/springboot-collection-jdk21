@@ -1,52 +1,16 @@
 package com.example.portal.service;
 
-import com.example.common.enums.CommonEnum;
-import com.example.common.exceptins.BizException;
-import com.example.portal.config.PortalProperties;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
-@Service
-public class AuthCookieService {
+/**
+ * refresh token 的 HttpOnly Cookie 读写服务。
+ */
+public interface AuthCookieService {
 
-    private final PortalProperties properties;
+    Cookie create(String refreshToken, long maxAge);
 
-    public AuthCookieService(PortalProperties properties) {
-        this.properties = properties;
-    }
+    Cookie clear();
 
-    public Cookie create(String refreshToken, long maxAge) {
-        Cookie cookie = new Cookie(properties.refreshCookieName(), refreshToken);
-        cookie.setHttpOnly(true);
-        cookie.setSecure(properties.refreshCookieSecure());
-        cookie.setPath(properties.refreshCookiePath());
-        cookie.setMaxAge((int) Math.min(maxAge, Integer.MAX_VALUE));
-        cookie.setAttribute("SameSite", "Lax");
-        return cookie;
-    }
-
-    public Cookie clear() {
-        Cookie cookie = new Cookie(properties.refreshCookieName(), "");
-        cookie.setHttpOnly(true);
-        cookie.setSecure(properties.refreshCookieSecure());
-        cookie.setPath(properties.refreshCookiePath());
-        cookie.setMaxAge(0);
-        cookie.setAttribute("SameSite", "Lax");
-        return cookie;
-    }
-
-    public String read(HttpServletRequest request) {
-        if (request.getCookies() == null) {
-            throw new BizException(CommonEnum.UNAUTHORIZED);
-        }
-        for (Cookie cookie : request.getCookies()) {
-            if (properties.refreshCookieName().equals(cookie.getName())
-                    && StringUtils.hasText(cookie.getValue())) {
-                return cookie.getValue();
-            }
-        }
-        throw new BizException(CommonEnum.UNAUTHORIZED);
-    }
+    String read(HttpServletRequest request);
 }

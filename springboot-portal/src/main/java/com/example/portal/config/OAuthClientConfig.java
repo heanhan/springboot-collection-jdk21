@@ -16,7 +16,7 @@ public class OAuthClientConfig {
         factory.setConnectTimeout(Duration.ofSeconds(3));
         factory.setReadTimeout(Duration.ofSeconds(6));
         return RestClient.builder()
-                .baseUrl(properties.oauthBaseUrl())
+                .baseUrl(properties.getOauthBaseUrl())
                 .requestFactory(factory)
                 .build();
     }

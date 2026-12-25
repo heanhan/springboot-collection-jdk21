@@ -1,16 +1,15 @@
 package com.example.portal.controller;
 
 import com.example.common.result.ResultBody;
-import com.example.portal.dto.CompletionRequest;
-import com.example.portal.dto.TodoRequest;
+import com.example.portal.model.dto.CompletionRequest;
+import com.example.portal.model.dto.IdRequest;
+import com.example.portal.model.dto.TodoRequest;
 import com.example.portal.entity.PortalTodo;
 import com.example.portal.service.TodoService;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -18,15 +17,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * 我的待办接口：仅使用 GET 与 POST，写操作的主键随请求体提交。
+ */
 @RestController
 @RequestMapping("/api/todos")
 public class TodoController {
 
-    private final TodoService todoService;
-
-    public TodoController(TodoService todoService) {
-        this.todoService = todoService;
-    }
+    @Resource
+    private TodoService todoService;
 
     @GetMapping
     public ResultBody<List<PortalTodo>> todos(@RequestParam(required = false) Boolean completed) {
@@ -38,21 +37,19 @@ public class TodoController {
         return ResultBody.success(todoService.create(request));
     }
 
-    @PutMapping("/{id}")
-    public ResultBody<PortalTodo> update(@PathVariable Long id,
-                                         @Valid @RequestBody TodoRequest request) {
-        return ResultBody.success(todoService.update(id, request));
+    @PostMapping("/update")
+    public ResultBody<PortalTodo> update(@Valid @RequestBody TodoRequest request) {
+        return ResultBody.success(todoService.update(request.getId(), request));
     }
 
-    @PostMapping("/{id}/complete")
-    public ResultBody<PortalTodo> complete(@PathVariable Long id,
-                                           @Valid @RequestBody CompletionRequest request) {
-        return ResultBody.success(todoService.complete(id, request));
+    @PostMapping("/complete")
+    public ResultBody<PortalTodo> complete(@Valid @RequestBody CompletionRequest request) {
+        return ResultBody.success(todoService.complete(request.getId(), request));
     }
 
-    @DeleteMapping("/{id}")
-    public ResultBody<Void> delete(@PathVariable Long id) {
-        todoService.delete(id);
+    @PostMapping("/delete")
+    public ResultBody<Void> delete(@RequestBody IdRequest request) {
+        todoService.delete(request.getId());
         return ResultBody.success();
     }
 }

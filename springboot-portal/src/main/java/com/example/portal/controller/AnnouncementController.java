@@ -1,53 +1,51 @@
 package com.example.portal.controller;
 
 import com.example.common.result.ResultBody;
-import com.example.portal.dto.AnnouncementSaveRequest;
-import com.example.portal.dto.StatusRequest;
+import com.example.portal.model.dto.AnnouncementQueryRequest;
+import com.example.portal.model.dto.AnnouncementSaveRequest;
+import com.example.portal.model.dto.IdRequest;
+import com.example.portal.model.dto.PageQueryRequest;
+import com.example.portal.model.dto.StatusRequest;
 import com.example.portal.entity.PortalAnnouncement;
 import com.example.portal.model.vo.MessageSummary;
 import com.example.portal.model.vo.PageResult;
 import com.example.oauth.security.starter.UserContextHolder;
 import com.example.portal.service.AnnouncementService;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * 公告与消息中心接口：仅使用 GET 与 POST，多参数查询统一走 POST 请求体。
+ */
 @RestController
 @RequestMapping("/api")
 public class AnnouncementController {
 
-    private final AnnouncementService announcementService;
+    @Resource
+    private AnnouncementService announcementService;
 
-    public AnnouncementController(AnnouncementService announcementService) {
-        this.announcementService = announcementService;
-    }
-
-    @GetMapping("/announcements")
+    @PostMapping("/announcements/page")
     public ResultBody<PageResult<PortalAnnouncement>> announcements(
-            @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "10") long size,
-            @RequestParam(defaultValue = "false") boolean unreadOnly) {
+            @RequestBody AnnouncementQueryRequest request) {
         Long userId = UserContextHolder.getRequired().getUserId();
-        return ResultBody.success(announcementService.page(userId, page, size, unreadOnly));
+        return ResultBody.success(announcementService.page(
+                userId, request.getPage(), request.getSize(), request.isUnreadOnly()));
     }
 
-    @GetMapping("/announcements/admin/page")
+    @PostMapping("/announcements/admin/page")
     @PreAuthorize("hasRole('ADMIN')")
     public ResultBody<PageResult<PortalAnnouncement>> adminAnnouncements(
-            @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "10") long size,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) Integer status) {
+            @RequestBody PageQueryRequest request) {
         Long userId = UserContextHolder.getRequired().getUserId();
-        return ResultBody.success(announcementService.adminPage(userId, page, size, keyword, status));
+        return ResultBody.success(announcementService.adminPage(
+                userId, request.getPage(), request.getSize(), request.getKeyword(), request.getStatus()));
     }
 
     @GetMapping("/announcements/{id}")
@@ -75,26 +73,23 @@ public class AnnouncementController {
         return ResultBody.success(announcementService.create(request));
     }
 
-    @PutMapping("/announcements/{id}")
+    @PostMapping("/announcements/update")
     @PreAuthorize("hasRole('ADMIN')")
     public ResultBody<PortalAnnouncement> update(
-            @PathVariable Long id,
             @Valid @RequestBody AnnouncementSaveRequest request) {
-        return ResultBody.success(announcementService.update(id, request));
+        return ResultBody.success(announcementService.update(request.getId(), request));
     }
 
-    @PutMapping("/announcements/{id}/status")
+    @PostMapping("/announcements/status")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResultBody<PortalAnnouncement> status(
-            @PathVariable Long id,
-            @Valid @RequestBody StatusRequest request) {
-        return ResultBody.success(announcementService.changeStatus(id, request.status()));
+    public ResultBody<PortalAnnouncement> status(@Valid @RequestBody StatusRequest request) {
+        return ResultBody.success(announcementService.changeStatus(request.getId(), request.getStatus()));
     }
 
-    @DeleteMapping("/announcements/{id}")
+    @PostMapping("/announcements/delete")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResultBody<Void> delete(@PathVariable Long id) {
-        announcementService.delete(id);
+    public ResultBody<Void> delete(@RequestBody IdRequest request) {
+        announcementService.delete(request.getId());
         return ResultBody.success();
     }
 }

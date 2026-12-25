@@ -1,14 +1,15 @@
 package com.example.portal.controller;
 
 import com.example.common.result.ResultBody;
-import com.example.portal.dto.CaptchaResponse;
-import com.example.portal.dto.LoginRequest;
-import com.example.portal.dto.LoginResponse;
-import com.example.portal.dto.OAuthUserInfo;
-import com.example.portal.dto.TokenResponse;
+import com.example.portal.model.dto.CaptchaResponse;
+import com.example.portal.model.dto.LoginRequest;
+import com.example.portal.model.dto.LoginResponse;
+import com.example.portal.model.dto.OAuthUserInfo;
+import com.example.portal.model.dto.TokenResponse;
 import com.example.oauth.security.starter.UserContextHolder;
 import com.example.portal.service.AuthCookieService;
 import com.example.portal.service.OAuthGatewayService;
+import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -31,19 +32,16 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private final OAuthGatewayService oauthService;
-    private final AuthCookieService cookieService;
-
-    public AuthController(OAuthGatewayService oauthService, AuthCookieService cookieService) {
-        this.oauthService = oauthService;
-        this.cookieService = cookieService;
-    }
+    @Resource
+    private OAuthGatewayService oauthService;
+    @Resource
+    private AuthCookieService cookieService;
 
     @PostMapping("/login")
     public ResultBody<LoginResponse> login(@Valid @RequestBody LoginRequest request,
                                            HttpServletResponse response) {
         TokenResponse token = oauthService.login(request);
-        response.addCookie(cookieService.create(token.refreshToken(), token.refreshExpiresIn()));
+        response.addCookie(cookieService.create(token.getRefreshToken(), token.getRefreshExpiresIn()));
         return ResultBody.success(LoginResponse.from(token));
     }
 
@@ -51,7 +49,7 @@ public class AuthController {
     public ResultBody<LoginResponse> refresh(HttpServletRequest request,
                                              HttpServletResponse response) {
         TokenResponse token = oauthService.refresh(cookieService.read(request));
-        response.addCookie(cookieService.create(token.refreshToken(), token.refreshExpiresIn()));
+        response.addCookie(cookieService.create(token.getRefreshToken(), token.getRefreshExpiresIn()));
         return ResultBody.success(LoginResponse.from(token));
     }
 
