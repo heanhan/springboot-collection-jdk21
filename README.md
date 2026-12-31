@@ -221,8 +221,9 @@ java -jar springboot-jpa/target/springboot-jpa.jar
 | springboot-ai-alibaba-items / hello | Spring AI Alibaba 2.1.0.1 / Spring Boot 4.2.0（DashScope） | DashScope 对话、SSE 流式、参数覆盖、结构化输出、@Tool 工具调用、Session 多轮记忆、ReactAgent（8080） |
 | springboot-ai-alibaba-items / tcm | Spring AI Alibaba 2.1.0.1 + ReactAgent / Skills / StateGraph | 中医多智能体示例：危险信号规则分诊 → 急诊分支或张仲景 Agent（六经辨证 + 配伍禁忌工具 + 会话记忆，8091） |
 | springboot-agent-scope | AgentScope Java 2.0.4 | **旅游多智能体 + RAG**：路由 Agent → 专家 Agent → 汇总 Agent；知识正文 MySQL + JPA，向量检索 PostgreSQL pgvector（应用层 JDBC），Embedding 走 OpenAI 兼容接口；两层长期记忆本地文件存储 |
+| springboot-agent-scope / harness | AgentScope Java 2.0.4 | **Harness 全能力学习台**（8095，无数据库）：核心组件 + Harness 17 个知识点逐项演示——权限/HITL、上下文压缩、工作区、记忆、三种文件系统、Docker 沙箱、子 Agent、技能、计划模式、Channel 网关 |
 
-springboot-spring-ai 的五个学习阶段、接口清单、源码阅读顺序和联调记录见 [Spring AI 学习模块 README](springboot-ai/springboot-spring-ai/README.md)；springboot-ai-alibaba-items 的升级说明、接口示例与代码教程见 [Spring AI Alibaba 学习模块 README](springboot-ai/springboot-ai-alibaba-items/README.md)。agent-scope 拆分 `springboot-agent-scope-api`（公共请求 / 响应模型）与 `springboot-agent-scope-travel`（业务实现），学习文档见 [模块 README](springboot-ai/springboot-agent-scope/README.md) 与其 `docs/` 目录（架构、开发指南、RAG、长期记忆四篇）。
+springboot-spring-ai 的五个学习阶段、接口清单、源码阅读顺序和联调记录见 [Spring AI 学习模块 README](springboot-ai/springboot-spring-ai/README.md)；springboot-ai-alibaba-items 的升级说明、接口示例与代码教程见 [Spring AI Alibaba 学习模块 README](springboot-ai/springboot-ai-alibaba-items/README.md)。agent-scope 拆分 `springboot-agent-scope-api`（公共请求 / 响应模型）、`springboot-agent-scope-travel`（旅游业务实现）与 `springboot-agent-scope-harness`（Harness 全能力学习台），学习文档见 [模块 README](springboot-ai/springboot-agent-scope/README.md) 与其 `docs/` 目录（架构、开发指南、RAG、长期记忆四篇），以及 [Harness 学习台 README](springboot-ai/springboot-agent-scope/springboot-agent-scope-harness/README.md) 与 [Harness 学习指南](springboot-ai/springboot-agent-scope/springboot-agent-scope-harness/docs/harness-learning-guide.md)（17 个知识点）。
 
 ---
 
@@ -288,5 +289,6 @@ interfaces → application → domain ← infrastructure
 - [DDD 项目 README](springboot-ddd-project/README.md) —— 服务划分、分层规范、代码约定
 - [DDD 新手指南](springboot-ddd-project/docs/ddd-beginner-guide.md) / [运行与验收手册](springboot-ddd-project/docs/operations.md)
 - [AgentScope README](springboot-ai/springboot-agent-scope/README.md) 及 `docs/` 四篇学习文档
+- [Harness 学习台 README](springboot-ai/springboot-agent-scope/springboot-agent-scope-harness/README.md) / [Harness 学习指南](springboot-ai/springboot-agent-scope/springboot-agent-scope-harness/docs/harness-learning-guide.md) —— 核心组件 + Harness 17 个知识点逐项详解
 - [Spring AI 学习模块 README](springboot-ai/springboot-spring-ai/README.md) —— 五阶段知识问答、会话记忆、持久化、MCP 与可观测性实战
 - [Spring AI Alibaba 学习模块 README](springboot-ai/springboot-ai-alibaba-items/README.md) —— SAA 2.1.0.1 + Boot 4.2.0：hello 基础能力与 tcm 中医多智能体教程

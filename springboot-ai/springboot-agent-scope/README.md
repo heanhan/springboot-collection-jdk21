@@ -44,6 +44,10 @@ springboot-agent-scope
 │   ├── config
 │   └── resources
 │       └── knowledge/travel
+├── springboot-agent-scope-harness
+│   ├── config / agent / middleware / tool / state
+│   ├── model / service / controller
+│   └── docs/harness-learning-guide.md
 └── docs
     ├── 01-architecture-and-flow.md
     ├── 02-development-guide.md
@@ -80,6 +84,14 @@ springboot-agent-scope
 - `TravelAgentPrompts`：集中管理六个 Agent 的提示词和旅游记忆抽取、整理规则。
 - `TravelAgentProperties`、`TravelRagProperties`、`TravelEmbeddingProperties`、`TravelVectorProperties`、`TravelContextProperties`：绑定模型、超时、状态目录、Embedding、RAG 和运行时上下文配置。
 - `TravelVectorConfiguration`：创建独立于 MySQL JPA 数据源的 PostgreSQL `JdbcTemplate`。
+
+### Harness 学习台模块
+
+`springboot-agent-scope-harness` 是与旅游业务并列的 **Harness 全能力学习台**（端口 8095），把官方文档「核心组件」与「Harness」两大板块的 17 个知识点逐项做成可运行、可观察、可对照的 Demo：智能体 / 消息事件 / Middleware / Model / 权限系统 / Tool / AgentState，以及 Harness 架构 / 上下文压缩 / 工作区 / 记忆 / 文件系统 / Docker 沙箱 / 子 Agent / 技能 / 计划模式 / Channel 网关。
+
+与 travel 模块不同，学习台**不接任何数据库**，状态、工作区、记忆全部落本地文件，专注把 HarnessAgent 内部机制摊开给学习者看；代码面向 JDK 8 背景开发者，显式 getter/setter、不用 Lombok、关键机制配中文注释。Docker 沙箱演示通过 `DOCKER_HOST` 指向远程服务器（条件装配，默认关闭），模型密钥仅运行时注入。
+
+详见 [Harness 学习台 README](springboot-agent-scope-harness/README.md) 与 [Harness 学习指南](springboot-agent-scope-harness/docs/harness-learning-guide.md)（17 个知识点逐项详解 + 实测 curl 场景）。
 
 ## 整体调用链
 
@@ -406,4 +418,6 @@ curl -X POST http://localhost:8080/api/travel/chat \
 - [开发与扩展指南](docs/02-development-guide.md)
 - [RAG 旅游知识检索学习指南](docs/03-rag-learning-guide.md)
 - [长期记忆学习指南](docs/04-long-term-memory-guide.md)
+- [Harness 学习台 README](springboot-agent-scope-harness/README.md) —— 17 个知识点 → 代码 → 接口对照
+- [Harness 学习指南](springboot-agent-scope-harness/docs/harness-learning-guide.md) —— 核心组件 + Harness 逐项详解与实测场景
 - [AgentScope Java 2.0 官方文档](https://java.agentscope.io/v2)

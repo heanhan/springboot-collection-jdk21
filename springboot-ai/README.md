@@ -11,6 +11,7 @@ AI 专题聚合：Spring AI / LangChain4j / Spring AI Alibaba（DashScope）/ Ag
 | springboot-ai-alibaba-items / hello | Spring AI Alibaba 2.1.0.1 / Spring Boot 4.2.0（DashScope） | 8080 | [模块 README](springboot-ai-alibaba-items/README.md) |
 | springboot-ai-alibaba-items / tcm | Spring AI Alibaba 2.1.0.1 + Agent Framework / StateGraph（OpenAI 兼容本地模型） | 8091 | [模块 README](springboot-ai-alibaba-items/README.md) |
 | springboot-agent-scope | AgentScope Java 2.0.4，旅游多智能体 + RAG | 见模块配置 | [模块 README](springboot-agent-scope/README.md) 与其 docs/（架构/开发指南/RAG/长期记忆） |
+| springboot-agent-scope / harness | AgentScope Java 2.0.4 Harness 全能力学习台（无数据库，本地文件状态） | 8095 | [学习台 README](springboot-agent-scope/springboot-agent-scope-harness/README.md) 与 [学习指南](springboot-agent-scope/springboot-agent-scope-harness/docs/harness-learning-guide.md)（17 知识点） |
 
 ## 环境准备（账号）
 
@@ -93,5 +94,6 @@ java -jar springboot-ai/springboot-langchain4j/target/*.jar
 2. `springboot-langchain4j` / `springboot-spring-ai`：两大 Java AI 框架的 Chat 抽象对比。
 3. `springboot-ai-alibaba-tcm`：ReactAgent + Skills + 工具 + StateGraph 分诊的中医多智能体示例。
 4. `springboot-agent-scope`：完整多智能体 + RAG + 长期记忆实战（拆分 api/travel 两模块）。
+5. `springboot-agent-scope-harness`：Harness 全能力学习台，把核心组件 + Harness 的 17 个知识点逐项摊开观察（权限/HITL、压缩、记忆、文件系统、Docker 沙箱、子 Agent、技能、计划模式、Channel 网关）。
 
 项目约定见仓库根 [AGENTS.md](../AGENTS.md)。

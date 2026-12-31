@@ -1,0 +1,39 @@
+server:
+  port: 8095
+
+spring:
+  application:
+    name: springboot-agent-scope-harness
+
+# Harness 学习台配置。
+# 模型密钥不写入配置文件：启动时用 --harness.lab.api-key=... 注入，
+# 或导出环境变量 AGENTSCOPE_API_KEY（OpenAIChatModel 装配时按此顺序解析）。
+harness:
+  lab:
+    base-url: "http://127.0.0.1:8000/v1"
+    model-name: "Qwen3.6-35B-A3B-5bit"
+    stream: true
+    temperature: 0.2
+    max-tokens: 2048
+    timeout-seconds: 180
+    state-directory: .agentscope-data/harness-lab/state
+    core-workspace-directory: .agentscope-data/harness-lab/workspace-core
+    permission-workspace-directory: .agentscope-data/harness-lab/workspace-permission
+    shared-workspace-directory: .agentscope-data/harness-lab/workspace-shared
+    harness-workspace-directory: .agentscope-data/harness-lab/workspace-harness
+    sandbox-workspace-directory: .agentscope-data/harness-lab/workspace-sandbox
+    orchestrator-workspace-directory: .agentscope-data/harness-lab/workspace-orchestrator
+    planner-workspace-directory: .agentscope-data/harness-lab/workspace-planner
+    # Docker 沙箱演示默认关闭；开启前需要本机 docker CLI 且 DOCKER_HOST 指向可用守护进程，
+    # 例如：export DOCKER_HOST=ssh://root@172.16.75.106，服务器已拉取 ubuntu:22.04
+    sandbox-enabled: false
+    sandbox-image: "ubuntu:22.04"
+
+logging:
+  level:
+    root: info
+    com.example.agentscope.harness: info
+    io.agentscope: warn
+    org.springframework: warn
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{40} - %msg%n"

@@ -15,6 +15,7 @@
     <modules>
         <module>springboot-agent-scope-api</module>
         <module>springboot-agent-scope-travel</module>
+        <module>springboot-agent-scope-harness</module>
     </modules>
 
     <properties>
