@@ -1,3 +1,6 @@
+server:
+  port: 8989
+
 spring:
   application:
     name: springboot-agent-scope-travel
@@ -61,7 +64,6 @@ logging:
     org.hibernate: warn
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{40} - %msg%n"
-
 ---
 # 开发观测配置：java -jar app.jar --spring.profiles.active=dev
 # 开启后可看到：每次模型调用的输入摘要与 Token 用量、工具调用参数、
